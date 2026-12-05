@@ -8,8 +8,10 @@ echo "==> 1. Checking Compose backing services"
 curl -fsS http://127.0.0.1:3000/api/healthz >/dev/null && echo "  [ok] Forgejo"
 curl -fsS http://127.0.0.1:5001/v2/ >/dev/null && echo "  [ok] Local OCI Registry"
 curl -fsS http://127.0.0.1:4443/storage/v1/b >/dev/null && echo "  [ok] Fake GCS"
+curl -fsS http://127.0.0.1:8025/api/v1/info >/dev/null && echo "  [ok] Mailpit"
+curl -fsS http://127.0.0.1:8090/ >/dev/null && echo "  [ok] Webhook Catcher"
 podman exec dev-platform-postgres pg_isready -U platform -d platform >/dev/null && echo "  [ok] Postgres"
-podman exec dev-platform-redis redis-cli ping | grep -q PONG && echo "  [ok] Redis"
+podman exec dev-platform-valkey valkey-cli ping | grep -q PONG && echo "  [ok] Valkey"
 
 echo "==> 2. Waiting for all Flux Kustomizations to become Ready"
 for ks in \
@@ -17,7 +19,8 @@ for ks in \
   infra-gateway-config \
   infra-knative-crds \
   infra-knative \
-  infra-keda \
+  infra-knative-eventing-crds \
+  infra-knative-eventing \
   infra-eso \
   infra-eso-store \
   tenant-sandbox \
@@ -28,12 +31,18 @@ for ks in \
   echo "  [ok] kustomization/${ks}"
 done
 
-echo "==> 3. Verifying ESO secret sync in sandbox-echo-dev"
+echo "==> 3. Verifying Knative Eventing CRDs (PingSource, JobSink, Broker)"
+for crd in pingsources.sources.knative.dev jobsinks.sinks.knative.dev brokers.eventing.knative.dev; do
+  kubectl --context "$KCTX" get crd "$crd" >/dev/null
+done
+echo "  [ok] Knative Eventing CRDs ready (PingSource, JobSink, Broker)"
+
+echo "==> 4. Verifying ESO secret sync in sandbox-echo-dev"
 kubectl --context "$KCTX" wait externalsecret/echo-secrets -n sandbox-echo-dev \
   --for=condition=Ready --timeout=2m >/dev/null
 echo "  [ok] ExternalSecret sandbox-echo-dev/echo-secrets Ready"
 
-echo "==> 4. Verifying Knative Service via Envoy Gateway (Gateway API)"
+echo "==> 5. Verifying Knative Service via Envoy Gateway (Gateway API)"
 kubectl --context "$KCTX" wait ksvc/echo -n sandbox-echo-dev \
   --for=condition=Ready --timeout=3m >/dev/null
 
@@ -43,7 +52,7 @@ echo "  Response from http://${HOST}:8080/ -> ${RESP}"
 echo "$RESP" | grep -q "hello-from-local-eso"
 echo "  [ok] Gateway API -> Knative Serving -> ESO secret injection verified!"
 
-echo "==> 5. Verifying scale-to-zero and cold-start wake"
+echo "==> 6. Verifying scale-to-zero and cold-start wake"
 echo "  Waiting for echo pods to scale to 0 (up to 90s)..."
 SCALED_TO_ZERO=false
 for i in $(seq 1 45); do

@@ -12,7 +12,7 @@
 
 - **Control Plane & Portal UI:** Built inside `platform-control/` with **Laravel for Go (`go.laravel.com`) + Inertia v3 + React + TypeScript + Tailwind + shadcn/ui**.
 - **Runtime:** GKE on GCP; any language (.NET and Django first).
-- **Scale to Zero:** Knative Serving (`net-gateway-api`) for HTTP workloads, KEDA for queue workers.
+- **Scale to Zero & Eventing:** **Knative Serving** (`net-gateway-api`) for HTTP workloads, **Knative Eventing** for event-driven workers, scheduled jobs (`PingSource`), and one-off jobs (`JobSink`) — in-memory broker locally, Pub/Sub bridge on GCP. KEDA is not used.
 - **Ingress (Settled):** **Kubernetes Gateway API** everywhere via Knative `net-gateway-api`:
   - **GKE / GCP:** **GKE Gateway Controller** (`gke-l7-global-external-managed` / regional / RILB as needed) backed by **GCP Load Balancer**, **Cloud Armor** (`GCPBackendPolicy`), **GCP Cloud DNS**, and **GCP Certificate Manager**. No Kourier.
   - **Local (`kind`):** **Envoy Gateway** implementing the exact same Gateway API (`Gateway`, `HTTPRoute`) so Knative `net-gateway-api` manifests stay identical across local and GKE.

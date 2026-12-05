@@ -77,11 +77,28 @@ spec:
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: infra-keda
+  name: infra-knative-eventing-crds
   namespace: flux-system
 spec:
   interval: 5m
-  path: ./base/keda
+  path: ./base/knative-eventing/crds
+  prune: false
+  wait: true
+  timeout: 3m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-knative-eventing
+  namespace: flux-system
+spec:
+  interval: 5m
+  dependsOn:
+    - name: infra-knative-eventing-crds
+  path: ./clusters/local/knative-eventing
   prune: true
   wait: true
   timeout: 5m

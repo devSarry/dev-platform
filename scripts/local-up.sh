@@ -17,13 +17,14 @@ done
 
 INOTIFY_INSTANCES="$(cat /proc/sys/fs/inotify/max_user_instances 2>/dev/null || echo 1024)"
 if [ "$INOTIFY_INSTANCES" -lt 1024 ]; then
-  echo "ERROR: fs.inotify.max_user_instances is ${INOTIFY_INSTANCES} (needs >= 1024 for kind + Flux + Knative + KEDA + ESO)." >&2
+  echo "ERROR: fs.inotify.max_user_instances is ${INOTIFY_INSTANCES} (needs >= 1024 for kind + Flux + Knative + ESO)." >&2
   echo "Fix once with:" >&2
   echo "  printf 'fs.inotify.max_user_instances = 1024\nfs.inotify.max_user_watches = 524288\n' | sudo tee /etc/sysctl.d/99-kind-inotify.conf && sudo sysctl --system" >&2
   exit 1
 fi
 
-if [ ! -f "$ROOT_DIR/platform-infra/base/knative-serving/crds/serving-crds.yaml" ]; then
+if [ ! -f "$ROOT_DIR/platform-infra/base/knative-serving/crds/serving-crds.yaml" ] || \
+   [ ! -f "$ROOT_DIR/platform-infra/base/knative-eventing/crds/eventing-crds.yaml" ]; then
   "$ROOT_DIR/scripts/fetch-knative-manifests.sh"
 fi
 
@@ -32,7 +33,7 @@ if ! podman network exists kind; then
   podman network create kind
 fi
 
-echo "==> Starting local dev services via Compose (postgres, redis, forgejo, registry, gcs)"
+echo "==> Starting local dev services via Compose (postgres, valkey, forgejo, registry, gcs, mailpit, webhook-catcher)"
 (cd "$ROOT_DIR" && podman-compose up -d)
 
 echo "==> Ensuring kind cluster '${CLUSTER_NAME}' exists (using Podman)"
@@ -47,6 +48,9 @@ for node in $(kind get nodes --name "$CLUSTER_NAME"); do
 [host."http://registry:5000"]
 EOF
 done
+
+echo "==> Seeding local ESO secrets from local-dev/.env.local"
+"$ROOT_DIR/scripts/local-seed-secrets.sh"
 
 echo "==> Seeding local Forgejo repos (platform-infra, sandbox-deploy)"
 "$ROOT_DIR/scripts/local-seed-git.sh"
@@ -67,11 +71,13 @@ kubectl --context "$KCTX" wait fluxinstance/flux -n flux-system --for=condition=
 
 echo ""
 echo "Local test environment is up! Flux is now reconciling cluster add-ons and sample workloads."
-echo "  Forgejo:    http://127.0.0.1:3000  (user: platform-bot / pass: platform-local-dev-pass)"
-echo "  Registry:   localhost:5001"
-echo "  Postgres:   postgresql://platform:platform@127.0.0.1:5432/platform"
-echo "  Redis:      redis://127.0.0.1:6379"
-echo "  Fake GCS:   http://127.0.0.1:4443"
-echo "  Gateway:    http://*.127.0.0.1.sslip.io:8080"
+echo "  Forgejo:         http://127.0.0.1:3000  (user: platform-bot / pass: platform-local-dev-pass)"
+echo "  Registry:        localhost:5001"
+echo "  Postgres:        postgresql://platform:platform@127.0.0.1:5432/platform"
+echo "  Valkey (Redis):  redis://127.0.0.1:6379"
+echo "  Fake GCS:        http://127.0.0.1:4443"
+echo "  Mailpit UI:      http://127.0.0.1:8025  (SMTP: 127.0.0.1:1025)"
+echo "  Webhook Catcher: http://127.0.0.1:8090"
+echo "  Gateway:         http://*.127.0.0.1.sslip.io:8080"
 echo ""
-echo "Run 'make local-smoke' to wait for full reconciliation and verify scale-to-zero + ESO + Gateway API."
+echo "Run 'make local-smoke' to wait for full reconciliation and verify scale-to-zero + ESO + Gateway API + Eventing."

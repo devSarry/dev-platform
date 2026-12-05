@@ -1,5 +1,5 @@
 .PHONY: dev test vet types-check check build \
-        local-tools local-fetch-manifests local-up local-sync local-smoke local-down local-oidc local-emulators local-status
+        local-tools local-fetch-manifests local-up local-sync local-seed-secrets local-smoke local-down local-oidc local-emulators local-status
 
 # --- platform-control (Laravel for Go + Inertia + React) ---
 
@@ -34,6 +34,9 @@ local-up:
 
 local-sync:
 	./scripts/local-seed-git.sh
+
+local-seed-secrets:
+	./scripts/local-seed-secrets.sh
 
 local-smoke:
 	./scripts/local-smoke.sh

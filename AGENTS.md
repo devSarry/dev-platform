@@ -3,7 +3,7 @@
 This monorepo is organized 1-folder-per-repo so each top-level folder mirrors a standalone production repository:
 
 - `platform-control/` — Full-stack Laravel for Go control plane + Inertia + React + TypeScript + Tailwind portal UI. Run `go` and `npm` commands inside `platform-control/` (or via root `Makefile`: `make dev`, `make test`, `make types-check`, `make check`).
-- `platform-infra/` — Cluster add-ons (Flux, Gateway API / GKE Gateway / Envoy Gateway, Knative Serving, KEDA, ESO, Config Connector) and Terraform bootstrap.
+- `platform-infra/` — Cluster add-ons (Flux, Gateway API / GKE Gateway / Envoy Gateway, Knative Serving & Eventing, ESO, Config Connector) and Terraform bootstrap.
 - `sandbox-deploy/` — Sample tenant deploy repository (`apps/`, `clusters/`).
 - `sample-apps/` — Sample application repositories (.NET, Django) with `platform.yaml`.
 - `local-dev/`, `scripts/`, `compose.yaml`, `Makefile`, `docs/` — Local monorepo dev harness and documentation.
