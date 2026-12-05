@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/inertia"
+	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/commands"
@@ -53,9 +54,60 @@ func Options() laravel.Options {
 	}
 }
 
+type authUser struct {
+	ID       int64    `json:"id"`
+	Name     string   `json:"name"`
+	Email    string   `json:"email"`
+	Groups   []string `json:"groups"`
+	Provider string   `json:"provider"`
+}
+
+type navTenant struct {
+	Slug  string        `json:"slug"`
+	Name  string        `json:"name"`
+	Roles []models.Role `json:"roles"`
+}
+
 func share(r *web.Request) (inertia.Props, error) {
-	return inertia.Props{
-		"name":   config.From(r).App.Name,
-		"status": r.Session().Get("status"),
-	}, nil
+	props := inertia.Props{
+		"app.name":     config.From(r).App.Name,
+		"flash.status": r.Session().Get("status"),
+		"auth.user":    nil,
+		"nav.tenants":  []navTenant{},
+	}
+
+	user := models.CurrentUser(r)
+	if user == nil {
+		return props, nil
+	}
+
+	groups := user.Groups.V
+	if groups == nil {
+		groups = []string{}
+	}
+	props["auth.user"] = authUser{
+		ID:       user.ID,
+		Name:     user.Name,
+		Email:    user.Email,
+		Groups:   groups,
+		Provider: user.Provider,
+	}
+
+	tenants, err := model.Query[models.Tenant]().OrderBy("name").Get(r)
+	if err != nil {
+		return nil, err
+	}
+
+	visible := make([]navTenant, 0, len(tenants))
+	for _, tenant := range tenants {
+		roles := user.RolesIn(tenant)
+		if len(roles) == 0 {
+			continue
+		}
+
+		visible = append(visible, navTenant{Slug: tenant.Slug, Name: tenant.Name, Roles: roles})
+	}
+	props["nav.tenants"] = visible
+
+	return props, nil
 }

@@ -27,7 +27,8 @@ type Tenant struct {
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 
-	Applications []Application `json:"applications,omitzero" model:"has_many"`
+	Applications      []Application `json:"applications,omitzero" model:"has_many"`
+	ApplicationsCount *int          `json:"applications_count,omitzero" model:"count"`
 }
 
 // Group returns the logical group name that grants role in the tenant.

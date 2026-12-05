@@ -60,6 +60,7 @@ type Application struct {
 	CreatedAt       time.Time                    `json:"created_at"`
 	UpdatedAt       time.Time                    `json:"updated_at"`
 
-	Tenant       *Tenant       `json:"tenant,omitzero" model:"belongs_to"`
-	Environments []Environment `json:"environments,omitzero" model:"has_many"`
+	Tenant            *Tenant       `json:"tenant,omitzero" model:"belongs_to"`
+	Environments      []Environment `json:"environments,omitzero" model:"has_many"`
+	EnvironmentsCount *int          `json:"environments_count,omitzero" model:"count"`
 }

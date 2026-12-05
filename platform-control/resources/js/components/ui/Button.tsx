@@ -3,7 +3,7 @@ import { forwardRef, type ButtonHTMLAttributes } from 'react';
 import { cx } from './cx';
 
 export type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger';
-export type ButtonSize = 'sm' | 'md' | 'lg';
+export type ButtonSize = 'sm' | 'md' | 'lg' | 'auto';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
     variant?: ButtonVariant;
@@ -23,6 +23,7 @@ const sizes: Record<ButtonSize, string> = {
     sm: 'h-8 gap-1.5 px-3 text-[13px]',
     md: 'h-9 gap-2 px-3.5 text-sm',
     lg: 'h-10 gap-2 px-5 text-sm',
+    auto: 'h-auto gap-3 px-4 py-3 text-sm',
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
