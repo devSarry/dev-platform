@@ -650,7 +650,7 @@ export default function StyleGuide() {
                     <Section
                         id="navigation"
                         title="Navigation"
-                        description="Tabs use a 2px Cloud-blue underline. Sidebar items use a soft blue surface and a left rule when active."
+                        description="Tabs use a 2px Cloud-blue underline. Sidebar items use a soft blue surface and a blue marker when active."
                     >
                         <Card>
                             <CardContent className="space-y-9">
@@ -960,11 +960,7 @@ function CloudMark({ className = 'size-5' }: { className?: string }) {
                 strokeWidth="1.5"
                 strokeLinejoin="round"
             />
-            <path
-                d="M9.25 13.9a2.25 2.25 0 1 1 0-4.5 2.25 2.25 0 0 1 0 4.5Zm5.5 0a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5Z"
-                stroke="currentColor"
-                strokeWidth="1.5"
-            />
+            <path d="M8.5 13.5h7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
     );
 }

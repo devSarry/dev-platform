@@ -6,8 +6,19 @@ const COLUMNS = 560;
 const ROWS = 320;
 const INTRO_SECONDS = 2.4;
 
-export async function renderTerrain(canvas: HTMLCanvasElement): Promise<() => void> {
+export async function renderTerrain(canvas: HTMLCanvasElement, onError?: () => void): Promise<() => void> {
     const gpu = await init();
+
+    let failed = false;
+    let loop: { stop(): void } | undefined;
+    const unsubscribe = gpu.onError((error) => {
+        if (failed) return;
+        failed = true;
+        loop?.stop();
+        console.error(error);
+        onError?.();
+    });
+
     const output = surface(gpu, canvas, { dpr: [1, 2], clearColor: [0, 0, 0, 0] });
 
     const terrain = draw(gpu, {
@@ -22,7 +33,7 @@ export async function renderTerrain(canvas: HTMLCanvasElement): Promise<() => vo
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const time = clock(gpu);
 
-    frameLoop(gpu, (frame) => {
+    loop = frameLoop(gpu, (frame) => {
         terrain.set({
             params: {
                 resolution: output.size,
@@ -37,5 +48,8 @@ export async function renderTerrain(canvas: HTMLCanvasElement): Promise<() => vo
         frame.pass(output, terrain);
     });
 
-    return () => gpu.dispose();
+    return () => {
+        unsubscribe();
+        gpu.dispose();
+    };
 }

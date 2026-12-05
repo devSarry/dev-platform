@@ -76,6 +76,20 @@
     --color-sand-11: #63635e;
     --color-sand-12: #21201c;
 
+    /* Semantic neutral ramp. The dark theme swaps this whole scale. */
+    --color-shade-1: #fcfcfd;
+    --color-shade-2: #f9f9fb;
+    --color-shade-3: #f0f0f3;
+    --color-shade-4: #e8e8ec;
+    --color-shade-5: #e0e1e6;
+    --color-shade-6: #d9d9e0;
+    --color-shade-7: #cdced6;
+    --color-shade-8: #b9bbc6;
+    --color-shade-9: #8b8d98;
+    --color-shade-10: #80838d;
+    --color-shade-11: #60646c;
+    --color-shade-12: #1c2024;
+
     /* Semantic neutrals. The dark theme swaps this whole ramp. */
     --color-surface: #fcfcfd;
     --color-surface-raised: #ffffff;
@@ -110,6 +124,19 @@
 
 .dark {
     color-scheme: dark;
+
+    --color-shade-1: #111113;
+    --color-shade-2: #18191b;
+    --color-shade-3: #212225;
+    --color-shade-4: #272a2d;
+    --color-shade-5: #2e3135;
+    --color-shade-6: #363a3f;
+    --color-shade-7: #43484e;
+    --color-shade-8: #5a6169;
+    --color-shade-9: #696e77;
+    --color-shade-10: #777b84;
+    --color-shade-11: #b0b4ba;
+    --color-shade-12: #edeef0;
 
     --color-surface: #0a0a0b;
     --color-surface-raised: #111113;
