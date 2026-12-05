@@ -5,6 +5,7 @@ import "strings"
 func renderEnvironment(files Files, tenant string, settings AppSettings, environment Environment, formatter SubjectFormatter) error {
 	directory := "apps/" + settings.Name + "/envs/" + environment.Name
 	namespace := environment.Namespace()
+	infraDirectory := directory + "/infra"
 
 	namespaceContent, err := document(namespaceManifest{
 		APIVersion: "v1",
@@ -22,7 +23,7 @@ func renderEnvironment(files Files, tenant string, settings AppSettings, environ
 	if err != nil {
 		return err
 	}
-	if err := files.add(directory+"/namespace.yaml", namespaceContent); err != nil {
+	if err := files.add(infraDirectory+"/namespace.yaml", namespaceContent); err != nil {
 		return err
 	}
 
@@ -30,7 +31,7 @@ func renderEnvironment(files Files, tenant string, settings AppSettings, environ
 	if err != nil {
 		return err
 	}
-	if err := files.add(directory+"/rbac.yaml", rbacContent); err != nil {
+	if err := files.add(infraDirectory+"/rbac.yaml", rbacContent); err != nil {
 		return err
 	}
 
@@ -41,7 +42,7 @@ func renderEnvironment(files Files, tenant string, settings AppSettings, environ
 	if err != nil {
 		return err
 	}
-	if err := files.add(directory+"/policy.yaml", policyContent); err != nil {
+	if err := files.add(infraDirectory+"/policy.yaml", policyContent); err != nil {
 		return err
 	}
 
@@ -49,11 +50,23 @@ func renderEnvironment(files Files, tenant string, settings AppSettings, environ
 	if err != nil {
 		return err
 	}
-	if err := files.add(directory+"/config.yaml", configContent); err != nil {
+	if err := files.add(infraDirectory+"/config.yaml", configContent); err != nil {
 		return err
 	}
 
-	overlay, err := environmentOverlay(settings, environment, namespace)
+	infra, err := infraOverlay(namespace)
+	if err != nil {
+		return err
+	}
+	if err := files.add(infraDirectory+"/kustomization.yaml", infra); err != nil {
+		return err
+	}
+
+	if environment.Image == nil {
+		return nil
+	}
+
+	overlay, err := appOverlay(settings, environment, namespace)
 	if err != nil {
 		return err
 	}
@@ -72,6 +85,15 @@ func renderEnvironment(files Files, tenant string, settings AppSettings, environ
 	}
 
 	return nil
+}
+
+func infraOverlay(namespace string) ([]byte, error) {
+	return document(kustomizationFile{
+		APIVersion: "kustomize.config.k8s.io/v1beta1",
+		Kind:       "Kustomization",
+		Namespace:  namespace,
+		Resources:  []string{"namespace.yaml", "rbac.yaml", "policy.yaml", "config.yaml"},
+	})
 }
 
 func roleBindingObjects(tenant string, environment Environment, formatter SubjectFormatter) []any {
@@ -238,54 +260,45 @@ func configObjects(tenant string, settings AppSettings, environment Environment)
 	return document(objects...)
 }
 
-func environmentOverlay(settings AppSettings, environment Environment, namespace string) ([]byte, error) {
+func appOverlay(settings AppSettings, environment Environment, namespace string) ([]byte, error) {
 	overlay := kustomizationFile{
 		APIVersion: "kustomize.config.k8s.io/v1beta1",
 		Kind:       "Kustomization",
 		Namespace:  namespace,
-		Resources:  []string{"namespace.yaml", "rbac.yaml", "policy.yaml", "config.yaml"},
+		Resources:  []string{"../../base"},
 		Components: []string{"../../components/overrides"},
-	}
-
-	if environment.Image != nil {
-		overlay.Resources = append(overlay.Resources, "../../base")
-		overlay.Images = []kustomizationImage{{
+		Images: []kustomizationImage{{
 			Name:    settings.Name,
 			NewName: environment.Image.Repository,
 			Digest:  environment.Image.Digest,
-		}}
+		}},
+	}
 
-		for _, name := range sortedKeys(settings.Processes) {
-			process := settings.Processes[name]
-			if process.Type != "web" && process.Type != "handler" {
-				continue
-			}
-			annotations := knativeAnnotations(process, environment.Tier, environment.ScaleToZero)
-			overlay.Patches = append(overlay.Patches, autoscalingPatch(knativeServiceName(settings.Name, name), annotations))
+	for _, name := range sortedKeys(settings.Processes) {
+		process := settings.Processes[name]
+		if process.Type != "web" && process.Type != "handler" {
+			continue
 		}
+		annotations := knativeAnnotations(process, environment.Tier, environment.ScaleToZero)
+		overlay.Patches = append(overlay.Patches, autoscalingPatch(knativeServiceName(settings.Name, name), annotations))
 	}
 
 	return document(overlay)
 }
 
 func preDeployOverlay(settings AppSettings, environment Environment, namespace string) ([]byte, error) {
-	overlay := kustomizationFile{
+	return document(kustomizationFile{
 		APIVersion: "kustomize.config.k8s.io/v1beta1",
 		Kind:       "Kustomization",
 		Namespace:  namespace,
 		Resources:  []string{"../../../predeploy"},
-	}
-
-	if environment.Image != nil {
-		overlay.Images = []kustomizationImage{{
+		Images: []kustomizationImage{{
 			Name:    settings.Name,
 			NewName: environment.Image.Repository,
 			Digest:  environment.Image.Digest,
-		}}
-		overlay.NameSuffix = "-" + digestSuffix(environment.Image.Digest)
-	}
-
-	return document(overlay)
+		}},
+		NameSuffix: "-" + digestSuffix(environment.Image.Digest),
+	})
 }
 
 func digestSuffix(digest string) string {

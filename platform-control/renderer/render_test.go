@@ -282,25 +282,37 @@ func TestKustomizeBuildsEveryOverlay(t *testing.T) {
 
 				for _, environment := range app.Environments {
 					directory := filepath.Join(appsBase, "envs", environment.Name)
-					built := buildAndCheck(t, directory, environment.Image)
+
+					infra := buildAndCheck(t, filepath.Join(directory, "infra"), nil)
+					for _, kind := range []string{"Namespace", "ResourceQuota", "ConfigMap"} {
+						if !strings.Contains(string(infra), "kind: "+kind) {
+							t.Errorf("%s/%s: infra overlay is missing a %s", appName, environment.Name, kind)
+						}
+					}
+
+					appOverlay := filepath.Join(directory, "kustomization.yaml")
 					if environment.Image == nil {
-						if strings.Contains(string(built), "image:") {
-							t.Errorf("%s/%s without an image deployed must not contain containers", appName, environment.Name)
+						for _, path := range []string{appOverlay, filepath.Join(directory, "predeploy")} {
+							if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+								t.Errorf("%s/%s: %s must not exist without an image", appName, environment.Name, path)
+							}
 						}
-					} else {
-						kinds := imageKinds(t, built)
-						if !kinds["Service"] {
-							t.Errorf("%s/%s: expected a Knative Service with a rewritten image", appName, environment.Name)
-						}
-						if containsProcess(app.Settings, "job") && !kinds["JobSink"] {
-							t.Errorf("%s/%s: expected a JobSink with a rewritten image", appName, environment.Name)
-						}
-						if containsProcess(app.Settings, "worker") && !kinds["Deployment"] {
-							t.Errorf("%s/%s: expected a Deployment with a rewritten image", appName, environment.Name)
-						}
-						if !containsProcess(app.Settings, "worker") && kinds["Deployment"] {
-							t.Errorf("%s/%s: unexpected Deployment", appName, environment.Name)
-						}
+						continue
+					}
+
+					built := buildAndCheck(t, directory, environment.Image)
+					kinds := imageKinds(t, built)
+					if !kinds["Service"] {
+						t.Errorf("%s/%s: expected a Knative Service with a rewritten image", appName, environment.Name)
+					}
+					if containsProcess(app.Settings, "job") && !kinds["JobSink"] {
+						t.Errorf("%s/%s: expected a JobSink with a rewritten image", appName, environment.Name)
+					}
+					if containsProcess(app.Settings, "worker") && !kinds["Deployment"] {
+						t.Errorf("%s/%s: expected a Deployment with a rewritten image", appName, environment.Name)
+					}
+					if !containsProcess(app.Settings, "worker") && kinds["Deployment"] {
+						t.Errorf("%s/%s: unexpected Deployment", appName, environment.Name)
 					}
 
 					preDeploy := filepath.Join(directory, "predeploy")
@@ -308,9 +320,6 @@ func TestKustomizeBuildsEveryOverlay(t *testing.T) {
 						continue
 					}
 					preBuilt := buildAndCheck(t, preDeploy, environment.Image)
-					if environment.Image == nil {
-						continue
-					}
 					preKinds := imageKinds(t, preBuilt)
 					if !preKinds["Job"] {
 						t.Errorf("%s/%s: expected a pre-deploy Job with a rewritten image", appName, environment.Name)
@@ -319,6 +328,140 @@ func TestKustomizeBuildsEveryOverlay(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFluxDependencyChain(t *testing.T) {
+	t.Run("app with pre-deploy job", func(t *testing.T) {
+		files := renderTenant(t, "payments")
+		documents := fluxDocuments(t, files["clusters/local/payments-payments-api-dev.yaml"])
+
+		wantNames := []string{
+			"payments-payments-api-dev-infra",
+			"payments-payments-api-dev-predeploy",
+			"payments-payments-api-dev",
+		}
+		if got := fluxNames(documents); !equalStrings(got, wantNames) {
+			t.Fatalf("Kustomizations = %v, want %v", got, wantNames)
+		}
+
+		if got := fluxDependencyNames(documents[0]); len(got) != 0 {
+			t.Errorf("infra dependsOn = %v, want none", got)
+		}
+		if documents[0].Spec.Path != "./apps/payments-api/envs/dev/infra" {
+			t.Errorf("infra path = %q", documents[0].Spec.Path)
+		}
+		if documents[0].Spec.Timeout != "2m" || !documents[0].Spec.Wait || !documents[0].Spec.Prune {
+			t.Errorf("unexpected infra spec: %+v", documents[0].Spec)
+		}
+
+		if got := fluxDependencyNames(documents[1]); !equalStrings(got, []string{"payments-payments-api-dev-infra"}) {
+			t.Errorf("pre-deploy dependsOn = %v", got)
+		}
+		if !documents[1].Spec.Force || !documents[1].Spec.Wait || !documents[1].Spec.Prune {
+			t.Errorf("unexpected pre-deploy spec: %+v", documents[1].Spec)
+		}
+
+		if got := fluxDependencyNames(documents[2]); !equalStrings(got, []string{"payments-payments-api-dev-predeploy"}) {
+			t.Errorf("app dependsOn = %v", got)
+		}
+		if documents[2].Spec.Path != "./apps/payments-api/envs/dev" {
+			t.Errorf("app path = %q", documents[2].Spec.Path)
+		}
+	})
+
+	t.Run("app without pre-deploy job", func(t *testing.T) {
+		files := renderTenant(t, "sandbox")
+		documents := fluxDocuments(t, files["clusters/local/sandbox-hello-django-dev.yaml"])
+
+		wantNames := []string{"sandbox-hello-django-dev-infra", "sandbox-hello-django-dev"}
+		if got := fluxNames(documents); !equalStrings(got, wantNames) {
+			t.Fatalf("Kustomizations = %v, want %v", got, wantNames)
+		}
+		if got := fluxDependencyNames(documents[1]); !equalStrings(got, []string{"sandbox-hello-django-dev-infra"}) {
+			t.Errorf("app dependsOn = %v", got)
+		}
+	})
+
+	t.Run("environment without image", func(t *testing.T) {
+		files := renderTenant(t, "payments")
+		documents := fluxDocuments(t, files["clusters/local/payments-payments-api-staging.yaml"])
+
+		wantNames := []string{"payments-payments-api-staging-infra"}
+		if got := fluxNames(documents); !equalStrings(got, wantNames) {
+			t.Fatalf("Kustomizations = %v, want %v", got, wantNames)
+		}
+		if documents[0].Spec.Path != "./apps/payments-api/envs/staging/infra" {
+			t.Errorf("infra path = %q", documents[0].Spec.Path)
+		}
+		if len(fluxDependencyNames(documents[0])) != 0 {
+			t.Errorf("infra dependsOn = %v, want none", fluxDependencyNames(documents[0]))
+		}
+	})
+}
+
+func renderTenant(t *testing.T, name string) Files {
+	t.Helper()
+
+	files, err := RenderTenant(loadTenant(t, name), Options{SubjectFormatter: LocalSubjects})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return files
+}
+
+func fluxDocuments(t *testing.T, content []byte) []fluxKustomizationManifest {
+	t.Helper()
+	if len(content) == 0 {
+		t.Fatal("missing Flux Kustomization file")
+	}
+
+	documents := []fluxKustomizationManifest{}
+	decoder := yaml.NewDecoder(bytes.NewReader(content))
+	for {
+		document := fluxKustomizationManifest{}
+		err := decoder.Decode(&document)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		documents = append(documents, document)
+	}
+
+	return documents
+}
+
+func fluxNames(documents []fluxKustomizationManifest) []string {
+	names := make([]string, 0, len(documents))
+	for _, document := range documents {
+		names = append(names, document.Metadata.Name)
+	}
+
+	return names
+}
+
+func fluxDependencyNames(document fluxKustomizationManifest) []string {
+	names := make([]string, 0, len(document.Spec.DependsOn))
+	for _, dependency := range document.Spec.DependsOn {
+		names = append(names, dependency.Name)
+	}
+
+	return names
+}
+
+func equalStrings(got, want []string) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		if got[i] != want[i] {
+			return false
+		}
+	}
+
+	return true
 }
 
 func loadTenant(t *testing.T, name string) Tenant {

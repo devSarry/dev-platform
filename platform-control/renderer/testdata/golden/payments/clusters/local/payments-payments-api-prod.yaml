@@ -2,6 +2,39 @@
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
+  name: payments-payments-api-prod-infra
+  namespace: flux-system
+spec:
+  interval: 1m
+  path: ./apps/payments-api/envs/prod/infra
+  prune: true
+  wait: true
+  timeout: 2m
+  sourceRef:
+    kind: GitRepository
+    name: payments-deploy
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: payments-payments-api-prod-predeploy
+  namespace: flux-system
+spec:
+  interval: 1m
+  path: ./apps/payments-api/envs/prod/predeploy
+  prune: true
+  wait: true
+  timeout: 5m
+  force: true
+  sourceRef:
+    kind: GitRepository
+    name: payments-deploy
+  dependsOn:
+    - name: payments-payments-api-prod-infra
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
   name: payments-payments-api-prod
   namespace: flux-system
 spec:

@@ -67,13 +67,8 @@ func RenderTenant(tenant Tenant, opts Options) (Files, error) {
 
 			namespace := environment.Namespace()
 			clusterFiles[environment.Cluster] = append(clusterFiles[environment.Cluster], namespace+".yaml")
-			if hasPreDeploy(settings) && environment.Image != nil {
-				clusterFiles[environment.Cluster] = append(clusterFiles[environment.Cluster], namespace+"-predeploy.yaml")
-				if err := renderPreDeployFlux(files, tenant.Name, settings.Name, environment, namespace); err != nil {
-					return nil, err
-				}
-			}
-			if err := renderFlux(files, tenant.Name, settings.Name, environment, namespace, hasPreDeploy(settings) && environment.Image != nil); err != nil {
+			preDeploy := hasPreDeploy(settings) && environment.Image != nil
+			if err := renderFlux(files, tenant.Name, settings.Name, environment, namespace, preDeploy); err != nil {
 				return nil, err
 			}
 		}
@@ -116,68 +111,62 @@ func RenderOverridesScaffold(app string) Files {
 	}
 }
 
-func renderPreDeployFlux(files Files, tenant, app string, environment Environment, namespace string) error {
-	manifest := fluxKustomizationManifest{
-		APIVersion: "kustomize.toolkit.fluxcd.io/v1",
-		Kind:       "Kustomization",
-		Metadata: objectMeta{
-			Name:      namespace + "-predeploy",
-			Namespace: "flux-system",
-		},
-		Spec: fluxKustomizationSpec{
-			Interval: "1m",
-			Path:     "./apps/" + app + "/envs/" + environment.Name + "/predeploy",
-			Prune:    true,
-			Wait:     true,
-			Timeout:  "5m",
-			Force:    true,
-			SourceRef: fluxSourceRef{
-				Kind: "GitRepository",
-				Name: tenant + "-deploy",
-			},
-		},
+func renderFlux(files Files, tenant, app string, environment Environment, namespace string, preDeploy bool) error {
+	basePath := "./apps/" + app + "/envs/" + environment.Name
+	manifests := []any{
+		fluxKustomization(tenant, namespace+"-infra", basePath+"/infra", "2m", false, ""),
 	}
 
-	content, err := document(manifest)
-	if err != nil {
-		return err
+	if preDeploy {
+		manifests = append(manifests,
+			fluxKustomization(tenant, namespace+"-predeploy", basePath+"/predeploy", "5m", true, namespace+"-infra"),
+		)
 	}
 
-	return files.add("clusters/"+environment.Cluster+"/"+namespace+"-predeploy.yaml", content)
-}
-
-func renderFlux(files Files, tenant, app string, environment Environment, namespace string, dependsOnPreDeploy bool) error {
-	spec := fluxKustomizationSpec{
-		Interval: "1m",
-		Path:     "./apps/" + app + "/envs/" + environment.Name,
-		Prune:    true,
-		Wait:     true,
-		Timeout:  "5m",
-		SourceRef: fluxSourceRef{
-			Kind: "GitRepository",
-			Name: tenant + "-deploy",
-		},
-	}
-	if dependsOnPreDeploy {
-		spec.DependsOn = []fluxDependsOn{{Name: namespace + "-predeploy"}}
+	if environment.Image != nil {
+		dependsOn := namespace + "-infra"
+		if preDeploy {
+			dependsOn = namespace + "-predeploy"
+		}
+		manifests = append(manifests,
+			fluxKustomization(tenant, namespace, basePath, "5m", false, dependsOn),
+		)
 	}
 
-	manifest := fluxKustomizationManifest{
-		APIVersion: "kustomize.toolkit.fluxcd.io/v1",
-		Kind:       "Kustomization",
-		Metadata: objectMeta{
-			Name:      namespace,
-			Namespace: "flux-system",
-		},
-		Spec: spec,
-	}
-
-	content, err := document(manifest)
+	content, err := document(manifests...)
 	if err != nil {
 		return err
 	}
 
 	return files.add("clusters/"+environment.Cluster+"/"+namespace+".yaml", content)
+}
+
+func fluxKustomization(tenant, name, path, timeout string, force bool, dependsOn string) fluxKustomizationManifest {
+	spec := fluxKustomizationSpec{
+		Interval: "1m",
+		Path:     path,
+		Prune:    true,
+		Wait:     true,
+		Timeout:  timeout,
+		Force:    force,
+		SourceRef: fluxSourceRef{
+			Kind: "GitRepository",
+			Name: tenant + "-deploy",
+		},
+	}
+	if dependsOn != "" {
+		spec.DependsOn = []fluxDependsOn{{Name: dependsOn}}
+	}
+
+	return fluxKustomizationManifest{
+		APIVersion: "kustomize.toolkit.fluxcd.io/v1",
+		Kind:       "Kustomization",
+		Metadata: objectMeta{
+			Name:      name,
+			Namespace: "flux-system",
+		},
+		Spec: spec,
+	}
 }
 
 func hasPreDeploy(settings AppSettings) bool {
