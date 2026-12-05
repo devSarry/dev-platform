@@ -1,0 +1,174 @@
+@import 'tailwindcss';
+
+@source '../js';
+
+@source not '../../storage';
+
+@source inline("flex items-center justify-between gap-1 rounded-md border border-gray-200 border-gray-300 border-gray-900 bg-gray-900 hover:bg-gray-50 px-3 py-1.5 text-sm text-white text-gray-400 text-gray-700");
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Laravel Cloud design tokens.
+ *
+ * Palette, radii, and shadows are transcribed from the compiled cloud.laravel.com
+ * CSS (Tailwind v4 / Radix-derived sand + slate ramps). Keep new colors on these
+ * scales so light and dark mode stay consistent.
+ */
+@theme {
+    --font-sans:
+        'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';
+    --font-mono:
+        'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+        monospace;
+
+    --text-display: 3rem;
+    --text-display--line-height: 1.05;
+    --text-display--letter-spacing: -0.035em;
+    --text-title: 1.875rem;
+    --text-title--line-height: 1.15;
+    --text-title--letter-spacing: -0.025em;
+
+    /* Cloud blue — the brand accent. */
+    --color-cloud: #0057ff;
+    --color-cloud-hover: #005cec;
+    --color-cloud-active: #004dcc;
+    --color-cloud-soft: #e9f3ff;
+    --color-cloud-1: #fcfdff;
+    --color-cloud-2: #f5f9ff;
+    --color-cloud-3: #e9f3ff;
+    --color-cloud-4: #d9ebff;
+    --color-cloud-5: #c7e1ff;
+    --color-cloud-6: #b2d4ff;
+    --color-cloud-7: #98c1ff;
+    --color-cloud-8: #71a8ff;
+    --color-cloud-9: #006aff;
+    --color-cloud-10: #005cec;
+    --color-cloud-11: #0060f0;
+    --color-cloud-12: #082e6d;
+
+    /* Cool neutral ramp. */
+    --color-slate-1: #fcfcfd;
+    --color-slate-2: #f9f9fb;
+    --color-slate-3: #f0f0f3;
+    --color-slate-4: #e8e8ec;
+    --color-slate-5: #e0e1e6;
+    --color-slate-6: #d9d9e0;
+    --color-slate-7: #cdced6;
+    --color-slate-8: #b9bbc6;
+    --color-slate-9: #8b8d98;
+    --color-slate-10: #80838d;
+    --color-slate-11: #60646c;
+    --color-slate-12: #1c2024;
+
+    /* Warm neutral ramp, used for editorial surfaces. */
+    --color-sand-1: #fdfdfc;
+    --color-sand-2: #f9f9f8;
+    --color-sand-3: #f1f0ef;
+    --color-sand-4: #e9e8e6;
+    --color-sand-5: #e2e1de;
+    --color-sand-6: #dad9d6;
+    --color-sand-7: #cfceca;
+    --color-sand-8: #bcbbb5;
+    --color-sand-9: #8d8d86;
+    --color-sand-10: #82827c;
+    --color-sand-11: #63635e;
+    --color-sand-12: #21201c;
+
+    /* Semantic neutrals. The dark theme swaps this whole ramp. */
+    --color-surface: #fcfcfd;
+    --color-surface-raised: #ffffff;
+    --color-surface-sunken: #f9f9fb;
+    --color-ink: #1c2024;
+    --color-body: #60646c;
+    --color-muted: #8b8d98;
+    --color-faint: #b9bbc6;
+    --color-rule: #e8e8ec;
+    --color-hairline: #d9d9e0;
+
+    /* Status colors. */
+    --color-positive: #208368;
+    --color-positive-soft: #e6f7ed;
+    --color-positive-border: #acdec8;
+    --color-warning: #ad5700;
+    --color-warning-soft: #fff7d6;
+    --color-warning-border: #f2d675;
+    --color-danger: #ca244d;
+    --color-danger-soft: #feeaed;
+    --color-danger-border: #efacb8;
+
+    --shadow-field: 0 1px 2px 0 rgb(0 0 0 / 0.06), 0 0 1px 0 rgb(0 0 0 / 0.03);
+    --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.04), 0 1px 2px -1px rgb(0 0 0 / 0.06);
+    --shadow-popover:
+        0 0 0 1px rgb(1 33 57 / 0.06), 0 12px 24px -8px rgb(1 33 57 / 0.14), 0 4px 8px -4px rgb(1 33 57 / 0.08);
+}
+
+:root {
+    color-scheme: light;
+}
+
+.dark {
+    color-scheme: dark;
+
+    --color-surface: #0a0a0b;
+    --color-surface-raised: #111113;
+    --color-surface-sunken: #18191b;
+    --color-ink: #edeef0;
+    --color-body: #b0b4ba;
+    --color-muted: #777b84;
+    --color-faint: #5a6169;
+    --color-rule: #212225;
+    --color-hairline: #272a2d;
+    --color-cloud-soft: #0d1729;
+
+    --color-positive: #56ba9f;
+    --color-positive-soft: #102b22;
+    --color-positive-border: #1d5747;
+    --color-warning: #ffca16;
+    --color-warning-soft: #2b2110;
+    --color-warning-border: #6b4e12;
+    --color-danger: #e57282;
+    --color-danger-soft: #2f151b;
+    --color-danger-border: #6b2836;
+
+    --shadow-field: 0 1px 2px 0 rgb(0 0 0 / 0.4), 0 0 1px 0 rgb(0 0 0 / 0.3);
+    --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.4);
+    --shadow-popover:
+        0 0 0 1px rgb(255 255 255 / 0.06), 0 12px 24px -8px rgb(0 0 0 / 0.6), 0 4px 8px -4px rgb(0 0 0 / 0.4);
+}
+
+@layer base {
+    body {
+        background-color: var(--color-surface);
+        color: var(--color-ink);
+        font-feature-settings:
+            'cv04' 1,
+            'cv03' 1,
+            'cv02' 1,
+            'cv01' 1,
+            'cv11' 1,
+            'calt' 0;
+        letter-spacing: -0.011em;
+    }
+
+    ::selection {
+        background-color: color-mix(in oklab, var(--color-cloud) 20%, transparent);
+    }
+
+    :focus-visible {
+        outline-color: color-mix(in oklab, var(--color-cloud) 50%, transparent);
+    }
+}
+
+@utility bg-dots {
+    background-image: radial-gradient(circle, var(--color-hairline) 1px, transparent 1px);
+    background-size: 12px 12px;
+}
+
+@utility hairline-grid {
+    background-image:
+        linear-gradient(to right, var(--color-rule) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--color-rule) 1px, transparent 1px);
+    background-size: 40px 40px;
+}
