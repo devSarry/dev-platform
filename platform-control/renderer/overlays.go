@@ -1,0 +1,298 @@
+package renderer
+
+import "strings"
+
+func renderEnvironment(files Files, tenant string, settings AppSettings, environment Environment, formatter SubjectFormatter) error {
+	directory := "apps/" + settings.Name + "/envs/" + environment.Name
+	namespace := environment.Namespace()
+
+	namespaceContent, err := document(namespaceManifest{
+		APIVersion: "v1",
+		Kind:       "Namespace",
+		Metadata: objectMeta{
+			Name: namespace,
+			Labels: map[string]string{
+				"platform.example.com/tenant": tenant,
+				"platform.example.com/app":    settings.Name,
+				"platform.example.com/env":    environment.Name,
+				"platform.example.com/tier":   environment.Tier,
+			},
+		},
+	})
+	if err != nil {
+		return err
+	}
+	if err := files.add(directory+"/namespace.yaml", namespaceContent); err != nil {
+		return err
+	}
+
+	rbacContent, err := document(roleBindingObjects(tenant, environment, formatter)...)
+	if err != nil {
+		return err
+	}
+	if err := files.add(directory+"/rbac.yaml", rbacContent); err != nil {
+		return err
+	}
+
+	policyContent, err := document(
+		resourceQuota(settings.Name, environment.Tier),
+		defaultDenyNetworkPolicy(settings.Name),
+	)
+	if err != nil {
+		return err
+	}
+	if err := files.add(directory+"/policy.yaml", policyContent); err != nil {
+		return err
+	}
+
+	configContent, err := configObjects(tenant, settings, environment)
+	if err != nil {
+		return err
+	}
+	if err := files.add(directory+"/config.yaml", configContent); err != nil {
+		return err
+	}
+
+	overlay, err := environmentOverlay(settings, environment, namespace)
+	if err != nil {
+		return err
+	}
+	if err := files.add(directory+"/kustomization.yaml", overlay); err != nil {
+		return err
+	}
+
+	if hasPreDeploy(settings) {
+		preDeploy, err := preDeployOverlay(settings, environment, namespace)
+		if err != nil {
+			return err
+		}
+		if err := files.add(directory+"/predeploy/kustomization.yaml", preDeploy); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func roleBindingObjects(tenant string, environment Environment, formatter SubjectFormatter) []any {
+	type binding struct {
+		group string
+		role  string
+	}
+
+	bindings := []binding{
+		{group: environment.Groups.Owner, role: "edit"},
+	}
+	if environment.Tier == "prod" {
+		bindings = append(bindings,
+			binding{group: environment.Groups.Developer, role: "view"},
+			binding{group: environment.Groups.Viewer, role: "view"},
+			binding{group: environment.Groups.ProdDeployer, role: "edit"},
+		)
+	} else {
+		bindings = append(bindings,
+			binding{group: environment.Groups.Developer, role: "edit"},
+			binding{group: environment.Groups.Viewer, role: "view"},
+		)
+	}
+
+	objects := make([]any, 0, len(bindings)+1)
+	objects = append(objects, serviceAccountManifest{
+		APIVersion: "v1",
+		Kind:       "ServiceAccount",
+		Metadata: objectMeta{
+			Name:   environment.App,
+			Labels: appLabels(tenant, environment.App),
+		},
+	})
+
+	for _, item := range bindings {
+		objects = append(objects, roleBindingManifest{
+			APIVersion: "rbac.authorization.k8s.io/v1",
+			Kind:       "RoleBinding",
+			Metadata: objectMeta{
+				Name:   item.group,
+				Labels: appLabels(tenant, environment.App),
+			},
+			RoleRef: roleRef{
+				APIGroup: "rbac.authorization.k8s.io",
+				Kind:     "ClusterRole",
+				Name:     item.role,
+			},
+			Subjects: []Subject{formatter(item.group)},
+		})
+	}
+
+	return objects
+}
+
+func resourceQuota(app, tier string) resourceQuotaManifest {
+	hard := map[string]string{
+		"requests.cpu":    "2",
+		"requests.memory": "4Gi",
+		"limits.memory":   "8Gi",
+		"pods":            "20",
+	}
+	if tier == "preview" {
+		hard = map[string]string{
+			"requests.cpu":    "1",
+			"requests.memory": "2Gi",
+			"limits.memory":   "4Gi",
+			"pods":            "10",
+		}
+	}
+
+	return resourceQuotaManifest{
+		APIVersion: "v1",
+		Kind:       "ResourceQuota",
+		Metadata:   objectMeta{Name: app + "-quota"},
+		Spec:       quotaSpec{Hard: hard},
+	}
+}
+
+func defaultDenyNetworkPolicy(app string) networkPolicyManifest {
+	namespacePeer := func(namespace string) networkPolicyPeer {
+		return networkPolicyPeer{
+			NamespaceSelector: &labelSelector{
+				MatchLabels: map[string]string{"kubernetes.io/metadata.name": namespace},
+			},
+		}
+	}
+
+	return networkPolicyManifest{
+		APIVersion: "networking.k8s.io/v1",
+		Kind:       "NetworkPolicy",
+		Metadata:   objectMeta{Name: app + "-default-deny"},
+		Spec: networkPolicySpec{
+			PodSelector: labelSelector{},
+			PolicyTypes: []string{"Ingress"},
+			Ingress: []networkPolicyIngressRule{{
+				From: []networkPolicyPeer{
+					namespacePeer("knative-serving"),
+					namespacePeer("envoy-gateway-system"),
+					namespacePeer("knative-eventing"),
+					{PodSelector: &labelSelector{}},
+				},
+			}},
+		},
+	}
+}
+
+func configObjects(tenant string, settings AppSettings, environment Environment) ([]byte, error) {
+	data := map[string]string{}
+	for key, value := range settings.Env.Plain {
+		data[key] = value
+	}
+	for key, value := range environment.Env {
+		data[key] = value
+	}
+	data["PLATFORM_TENANT"] = tenant
+	data["PLATFORM_APP"] = settings.Name
+	data["PLATFORM_ENV"] = environment.Name
+
+	objects := []any{configMapManifest{
+		APIVersion: "v1",
+		Kind:       "ConfigMap",
+		Metadata: objectMeta{
+			Name:   settings.Name + "-env",
+			Labels: appLabels(tenant, settings.Name),
+		},
+		Data: data,
+	}}
+
+	secrets := sortedStrings(settings.Env.Secrets)
+	if len(secrets) > 0 {
+		entries := make([]externalSecretData, 0, len(secrets))
+		for _, secret := range secrets {
+			entries = append(entries, externalSecretData{
+				SecretKey: secret,
+				RemoteRef: remoteRef{
+					Key:      environment.Namespace(),
+					Property: secret,
+				},
+			})
+		}
+
+		objects = append(objects, externalSecretManifest{
+			APIVersion: "external-secrets.io/v1",
+			Kind:       "ExternalSecret",
+			Metadata: objectMeta{
+				Name:   settings.Name + "-secrets",
+				Labels: appLabels(tenant, settings.Name),
+			},
+			Spec: externalSecretSpec{
+				RefreshInterval: "1m",
+				SecretStoreRef: secretStoreRef{
+					Name: "platform-secrets",
+					Kind: "ClusterSecretStore",
+				},
+				Target: externalSecretTarget{
+					Name:           settings.Name + "-secrets",
+					CreationPolicy: "Owner",
+				},
+				Data: entries,
+			},
+		})
+	}
+
+	return document(objects...)
+}
+
+func environmentOverlay(settings AppSettings, environment Environment, namespace string) ([]byte, error) {
+	overlay := kustomizationFile{
+		APIVersion: "kustomize.config.k8s.io/v1beta1",
+		Kind:       "Kustomization",
+		Namespace:  namespace,
+		Resources:  []string{"namespace.yaml", "rbac.yaml", "policy.yaml", "config.yaml"},
+		Components: []string{"../../components/overrides"},
+	}
+
+	if environment.Image != nil {
+		overlay.Resources = append(overlay.Resources, "../../base")
+		overlay.Images = []kustomizationImage{{
+			Name:    settings.Name,
+			NewName: environment.Image.Repository,
+			Digest:  environment.Image.Digest,
+		}}
+
+		for _, name := range sortedKeys(settings.Processes) {
+			process := settings.Processes[name]
+			if process.Type != "web" && process.Type != "handler" {
+				continue
+			}
+			annotations := knativeAnnotations(process, environment.Tier, environment.ScaleToZero)
+			overlay.Patches = append(overlay.Patches, autoscalingPatch(knativeServiceName(settings.Name, name), annotations))
+		}
+	}
+
+	return document(overlay)
+}
+
+func preDeployOverlay(settings AppSettings, environment Environment, namespace string) ([]byte, error) {
+	overlay := kustomizationFile{
+		APIVersion: "kustomize.config.k8s.io/v1beta1",
+		Kind:       "Kustomization",
+		Namespace:  namespace,
+		Resources:  []string{"../../../predeploy"},
+	}
+
+	if environment.Image != nil {
+		overlay.Images = []kustomizationImage{{
+			Name:    settings.Name,
+			NewName: environment.Image.Repository,
+			Digest:  environment.Image.Digest,
+		}}
+		overlay.NameSuffix = "-" + digestSuffix(environment.Image.Digest)
+	}
+
+	return document(overlay)
+}
+
+func digestSuffix(digest string) string {
+	hex := strings.TrimPrefix(digest, "sha256:")
+	if len(hex) > 8 {
+		return hex[:8]
+	}
+
+	return hex
+}

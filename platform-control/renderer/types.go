@@ -1,0 +1,146 @@
+// Package renderer turns the platform's tenant model into deterministic
+// Kubernetes and Kustomize manifests. It has no dependency on the web
+// framework or the database.
+package renderer
+
+import "fmt"
+
+const (
+	// AppAPIVersion is the API version of the App settings document.
+	AppAPIVersion = "platform.example.com/v1"
+	// AppKind is the kind of the App settings document.
+	AppKind = "App"
+)
+
+// AppSettings is the version 1 application settings document.
+type AppSettings struct {
+	APIVersion string             `json:"apiVersion,omitempty"`
+	Kind       string             `json:"kind,omitempty"`
+	Name       string             `json:"name"`
+	Runtime    string             `json:"runtime"`
+	Processes  map[string]Process `json:"processes"`
+	Resources  ResourceRequests   `json:"resources,omitempty"`
+	Env        EnvSettings        `json:"env,omitempty"`
+}
+
+// ResourceRequests records managed resources requested by an application.
+type ResourceRequests struct {
+	Database string `json:"database,omitempty"`
+}
+
+// EnvSettings separates plain environment variables from secret names. Secret
+// values never enter Git.
+type EnvSettings struct {
+	Plain   map[string]string `json:"plain,omitempty"`
+	Secrets []string          `json:"secrets,omitempty"`
+}
+
+// Process describes one runnable process of an application.
+type Process struct {
+	Type        string   `json:"type"`
+	Command     string   `json:"command,omitempty"`
+	Port        int      `json:"port,omitempty"`
+	HealthCheck string   `json:"healthCheck,omitempty"`
+	CPU         string   `json:"cpu,omitempty"`
+	Memory      string   `json:"memory,omitempty"`
+	Scaling     Scaling  `json:"scaling,omitempty"`
+	Trigger     *Trigger `json:"trigger,omitempty"`
+}
+
+// Scaling carries autoscaling bounds. Target is the Knative concurrency
+// target and is ignored by workers.
+type Scaling struct {
+	MinScale int `json:"minScale,omitempty"`
+	MaxScale int `json:"maxScale,omitempty"`
+	Target   int `json:"target,omitempty"`
+}
+
+// Trigger describes what starts a handler or job.
+type Trigger struct {
+	Cron               string `json:"cron,omitempty"`
+	Event              string `json:"event,omitempty"`
+	PubsubSubscription string `json:"pubsubSubscription,omitempty"`
+	PreDeploy          bool   `json:"preDeploy,omitempty"`
+}
+
+// Environment is one deployed environment of an application.
+type Environment struct {
+	Tenant      string            `json:"tenant,omitempty"`
+	App         string            `json:"app,omitempty"`
+	Name        string            `json:"name"`
+	Tier        string            `json:"tier"`
+	Cluster     string            `json:"cluster"`
+	Env         map[string]string `json:"env,omitempty"`
+	Image       *Image            `json:"image,omitempty"`
+	Groups      GroupSubjects     `json:"groups,omitempty"`
+	ScaleToZero *bool             `json:"scaleToZero,omitempty"`
+}
+
+// Image pins a container image by digest.
+type Image struct {
+	Repository string `json:"repository"`
+	Digest     string `json:"digest"`
+}
+
+// Tenant is the top-level render input.
+type Tenant struct {
+	Name string      `json:"name"`
+	Apps []TenantApp `json:"apps"`
+}
+
+// TenantApp pairs an application's settings with its environments.
+type TenantApp struct {
+	Settings     AppSettings   `json:"settings"`
+	Environments []Environment `json:"environments"`
+}
+
+// GroupSubjects holds the logical group name for every tenant role.
+type GroupSubjects struct {
+	Owner        string `json:"owner,omitempty"`
+	Developer    string `json:"developer,omitempty"`
+	ProdDeployer string `json:"prodDeployer,omitempty"`
+	Viewer       string `json:"viewer,omitempty"`
+}
+
+// Subject is the authorization subject shape used by RBAC RoleBindings.
+type Subject struct {
+	Kind     string `json:"kind" yaml:"kind"`
+	Name     string `json:"name" yaml:"name"`
+	APIGroup string `json:"apiGroup,omitempty" yaml:"apiGroup,omitempty"`
+}
+
+// SubjectFormatter maps a logical group name to an RBAC subject.
+type SubjectFormatter func(group string) Subject
+
+// Options configures a render.
+type Options struct {
+	SubjectFormatter SubjectFormatter
+}
+
+// LocalSubjects renders group subjects for a cluster using local identities.
+func LocalSubjects(group string) Subject {
+	return Subject{Kind: "Group", Name: group}
+}
+
+// WorkforceSubjects renders group subjects for a GCP workforce pool.
+func WorkforceSubjects(poolID string) SubjectFormatter {
+	return func(group string) Subject {
+		return Subject{
+			Kind: "Group",
+			Name: fmt.Sprintf(
+				"principalSet://iam.googleapis.com/locations/global/workforcePools/%s/group/%s",
+				poolID, group,
+			),
+		}
+	}
+}
+
+// GroupsFor computes the tenant's logical group names.
+func GroupsFor(tenant string) GroupSubjects {
+	return GroupSubjects{
+		Owner:        "plat-" + tenant + "-owner",
+		Developer:    "plat-" + tenant + "-developer",
+		ProdDeployer: "plat-" + tenant + "-prod-deployer",
+		Viewer:       "plat-" + tenant + "-viewer",
+	}
+}

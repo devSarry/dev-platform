@@ -1,0 +1,43 @@
+{
+  "name": "sandbox",
+  "apps": [
+    {
+      "settings": {
+        "apiVersion": "platform.example.com/v1",
+        "kind": "App",
+        "name": "hello-django",
+        "runtime": "python",
+        "processes": {
+          "web": {
+            "type": "web",
+            "port": 8080,
+            "healthCheck": "/",
+            "cpu": "50m",
+            "memory": "128Mi",
+            "scaling": {
+              "minScale": 0,
+              "maxScale": 2
+            }
+          }
+        },
+        "env": {
+          "plain": {
+            "DJANGO_SETTINGS_MODULE": "hello.settings",
+            "DEBUG": "false"
+          }
+        }
+      },
+      "environments": [
+        {
+          "name": "dev",
+          "tier": "dev",
+          "cluster": "local",
+          "image": {
+            "repository": "ghcr.io/platform/hello-django",
+            "digest": "sha256:a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4"
+          }
+        }
+      ]
+    }
+  ]
+}

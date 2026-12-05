@@ -1,0 +1,111 @@
+{
+  "name": "payments",
+  "apps": [
+    {
+      "settings": {
+        "apiVersion": "platform.example.com/v1",
+        "kind": "App",
+        "name": "payments-api",
+        "runtime": "dotnet",
+        "processes": {
+          "web": {
+            "type": "web",
+            "port": 8080,
+            "healthCheck": "/health",
+            "cpu": "100m",
+            "memory": "128Mi",
+            "scaling": {
+              "minScale": 0,
+              "maxScale": 4,
+              "target": 100
+            }
+          },
+          "invoices": {
+            "type": "handler",
+            "trigger": {
+              "pubsubSubscription": "payments-invoices"
+            },
+            "cpu": "50m",
+            "memory": "128Mi"
+          },
+          "cleanup": {
+            "type": "handler",
+            "trigger": {
+              "cron": "0 * * * *"
+            },
+            "command": "dotnet cleanup.dll",
+            "healthCheck": "/health"
+          },
+          "report": {
+            "type": "job",
+            "trigger": {
+              "cron": "0 2 * * *"
+            },
+            "command": "dotnet report.dll"
+          },
+          "migrate": {
+            "type": "job",
+            "trigger": {
+              "preDeploy": true
+            },
+            "command": "dotnet migrate.dll",
+            "cpu": "200m",
+            "memory": "256Mi"
+          },
+          "sync": {
+            "type": "worker",
+            "command": "dotnet sync.dll",
+            "scaling": {
+              "minScale": 1,
+              "maxScale": 2
+            }
+          }
+        },
+        "resources": {
+          "database": "postgres"
+        },
+        "env": {
+          "plain": {
+            "LOG_LEVEL": "info",
+            "FEATURE_NEW_UI": "true"
+          },
+          "secrets": [
+            "STRIPE_API_KEY"
+          ]
+        }
+      },
+      "environments": [
+        {
+          "name": "dev",
+          "tier": "dev",
+          "cluster": "local",
+          "env": {
+            "LOG_LEVEL": "debug"
+          },
+          "image": {
+            "repository": "ghcr.io/platform/payments-api",
+            "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          }
+        },
+        {
+          "name": "staging",
+          "tier": "staging",
+          "cluster": "local",
+          "env": {
+            "LOG_LEVEL": "warn"
+          },
+          "scaleToZero": true
+        },
+        {
+          "name": "prod",
+          "tier": "prod",
+          "cluster": "local",
+          "image": {
+            "repository": "ghcr.io/platform/payments-api",
+            "digest": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+          }
+        }
+      ]
+    }
+  ]
+}
