@@ -1,5 +1,6 @@
 .PHONY: dev test vet types-check check build \
-        local-tools local-fetch-manifests local-up local-sync local-seed-secrets local-smoke local-down local-oidc local-emulators local-status
+        local-tools local-fetch-manifests local-up local-sync local-seed-secrets local-smoke local-down local-oidc local-emulators local-status \
+        sample-images
 
 # --- platform-control (Laravel for Go + Inertia + React) ---
 
@@ -62,3 +63,8 @@ local-status:
 	@echo ""
 	@echo "=== Knative Services ==="
 	kubectl --context kind-dev-platform get ksvc -A || true
+
+# --- Sample application images (pushed to the local OCI registry) ---
+
+sample-images:
+	./scripts/build-sample-apps.sh

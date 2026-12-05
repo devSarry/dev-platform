@@ -1,0 +1,25 @@
+# syntax=docker/dockerfile:1
+
+FROM python:3.13-slim AS final
+
+ENV PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PORT=8080 \
+    DJANGO_ALLOWED_HOSTS="*"
+
+WORKDIR /app
+
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt \
+    && groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /app --no-create-home app
+
+COPY . .
+RUN python -m compileall -q .
+
+USER 10001
+
+EXPOSE 8080
+
+CMD ["sh", "-c", "exec gunicorn hello_django.wsgi:application --preload --workers 2 --no-control-socket --bind 0.0.0.0:${PORT:-8080}"]
