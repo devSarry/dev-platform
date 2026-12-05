@@ -1,0 +1,116 @@
+package models
+
+import (
+	"context"
+	"time"
+
+	"go.laravel.com/auth"
+)
+
+// Role is a logical role a user holds within a tenant.
+type Role string
+
+const (
+	RoleOwner        Role = "owner"
+	RoleDeveloper    Role = "developer"
+	RoleProdDeployer Role = "prod-deployer"
+	RoleViewer       Role = "viewer"
+)
+
+var roles = []Role{RoleOwner, RoleDeveloper, RoleProdDeployer, RoleViewer}
+
+type Tenant struct {
+	ID          int64     `json:"id"`
+	Slug        string    `json:"slug"`
+	Name        string    `json:"name"`
+	Description *string   `json:"description"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+
+	Applications []Application `json:"applications,omitzero" model:"has_many"`
+}
+
+// Group returns the logical group name that grants role in the tenant.
+func (t Tenant) Group(role Role) string {
+	return "plat-" + t.Slug + "-" + string(role)
+}
+
+func (u *User) HasGroup(group string) bool {
+	for _, g := range u.Groups.V {
+		if g == group {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (u *User) HasRole(t Tenant, role Role) bool {
+	return u.HasGroup(t.Group(role))
+}
+
+// RolesIn returns the tenant's roles the user holds, in a stable order.
+func (u *User) RolesIn(t Tenant) []Role {
+	var held []Role
+	for _, role := range roles {
+		if u.HasRole(t, role) {
+			held = append(held, role)
+		}
+	}
+
+	return held
+}
+
+func (u *User) CanViewTenant(t Tenant) bool {
+	return len(u.RolesIn(t)) > 0
+}
+
+func (u *User) CanManageApplications(t Tenant) bool {
+	return u.HasRole(t, RoleOwner)
+}
+
+func (u *User) CanManageEnvironments(t Tenant) bool {
+	return u.HasRole(t, RoleOwner)
+}
+
+func (u *User) CanDeployTo(t Tenant, e Environment) bool {
+	if e.Tier == TierProd {
+		return u.HasRole(t, RoleProdDeployer)
+	}
+
+	return u.HasRole(t, RoleOwner) || u.HasRole(t, RoleDeveloper)
+}
+
+func (u *User) CanEditOverrides(t Tenant) bool {
+	return u.HasRole(t, RoleOwner) || u.HasRole(t, RoleDeveloper)
+}
+
+func ViewTenant(t Tenant) auth.Ability[User] {
+	return func(_ context.Context, u *User) error {
+		return auth.Allow(u.CanViewTenant(t))
+	}
+}
+
+func ManageApplications(t Tenant) auth.Ability[User] {
+	return func(_ context.Context, u *User) error {
+		return auth.Allow(u.CanManageApplications(t))
+	}
+}
+
+func ManageEnvironments(t Tenant) auth.Ability[User] {
+	return func(_ context.Context, u *User) error {
+		return auth.Allow(u.CanManageEnvironments(t))
+	}
+}
+
+func DeployToEnvironment(t Tenant, e Environment) auth.Ability[User] {
+	return func(_ context.Context, u *User) error {
+		return auth.Allow(u.CanDeployTo(t, e))
+	}
+}
+
+func EditOverrides(t Tenant) auth.Ability[User] {
+	return func(_ context.Context, u *User) error {
+		return auth.Allow(u.CanEditOverrides(t))
+	}
+}
