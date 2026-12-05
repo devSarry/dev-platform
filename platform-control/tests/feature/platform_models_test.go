@@ -32,7 +32,7 @@ func TestFactoriesCreateThePlatformDomain(t *testing.T) {
 	if environment.Cluster != "local" {
 		t.Errorf("cluster is %q, want local", environment.Cluster)
 	}
-	if len(application.Settings.V.Processes) != 1 || application.Settings.V.Processes[0].Name != "web" {
+	if _, ok := application.Settings.V.Processes["web"]; !ok || len(application.Settings.V.Processes) != 1 {
 		t.Errorf("settings processes are %+v, want one web process", application.Settings.V.Processes)
 	}
 
@@ -246,8 +246,8 @@ func TestPlatformSeederCreatesTheDemoTenants(t *testing.T) {
 	if len(application.Settings.V.Processes) != 1 {
 		t.Fatalf("application has %d processes, want 1", len(application.Settings.V.Processes))
 	}
-	web := application.Settings.V.Processes[0]
-	if web.Name != "web" || web.Port != 8080 || web.HealthCheck != "/healthz" {
+	web := application.Settings.V.Processes["web"]
+	if web.Type != "web" || web.Port != 8080 || web.HealthCheck != "/healthz" {
 		t.Errorf("web process is %+v, want port 8080 and health check /healthz", web)
 	}
 

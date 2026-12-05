@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/model"
 
 	"app/models"
+	"app/renderer"
 )
 
 func platform(ctx context.Context) error {
@@ -42,17 +43,14 @@ func seedTenant(ctx context.Context, slug, name string) (models.Tenant, error) {
 }
 
 func seedPaymentsAPI(ctx context.Context, tenant models.Tenant) (models.Application, error) {
-	settings := models.ApplicationSettings{
-		Processes: []models.ApplicationProcess{
-			{
-				Name:        "web",
-				Type:        models.ProcessWeb,
-				Port:        8080,
-				HealthCheck: "/healthz",
-			},
+	settings := renderer.AppSettings{
+		APIVersion: renderer.AppAPIVersion,
+		Kind:       renderer.AppKind,
+		Name:       "payments-api",
+		Runtime:    string(models.RuntimeDotnet),
+		Processes: map[string]renderer.Process{
+			"web": {Type: "web", Port: 8080, HealthCheck: "/healthz", CPU: "250m", Memory: "256Mi"},
 		},
-		Resources: models.ApplicationResources{CPU: "250m", Memory: "256Mi"},
-		Env:       map[string]string{},
 	}
 
 	application, _, err := model.FirstOrCreate[models.Application](ctx,
