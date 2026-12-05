@@ -1,0 +1,70 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../base/knative-serving/core
+patches:
+  - target:
+      kind: ConfigMap
+      name: config-network
+      namespace: knative-serving
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: config-network
+        namespace: knative-serving
+      data:
+        ingress-class: "gateway-api.ingress.networking.knative.dev"
+        default-external-scheme: "http"
+  - target:
+      kind: ConfigMap
+      name: config-gateway
+      namespace: knative-serving
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: config-gateway
+        namespace: knative-serving
+      data:
+        external-gateways: |
+          - class: platform-gateway
+            gateway: envoy-gateway-system/platform-gateway
+            service: envoy-gateway-system/platform-gateway
+            supported-features:
+            - HTTPRouteRequestTimeout
+            proxy-protocol-enabled: false
+        local-gateways: |
+          - class: platform-gateway
+            gateway: envoy-gateway-system/platform-gateway
+            service: envoy-gateway-system/platform-gateway
+            supported-features:
+            - HTTPRouteRequestTimeout
+            proxy-protocol-enabled: false
+  - target:
+      kind: ConfigMap
+      name: config-domain
+      namespace: knative-serving
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: config-domain
+        namespace: knative-serving
+      data:
+        127.0.0.1.sslip.io: ""
+  - target:
+      kind: ConfigMap
+      name: config-autoscaler
+      namespace: knative-serving
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: config-autoscaler
+        namespace: knative-serving
+      data:
+        enable-scale-to-zero: "true"
+        scale-to-zero-grace-period: "15s"
+        scale-to-zero-pod-retention-period: "0s"
+        stable-window: "30s"

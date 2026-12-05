@@ -1,0 +1,86 @@
+{
+  "realm": "platform-local",
+  "enabled": true,
+  "sslRequired": "none",
+  "groups": [
+    { "name": "plat-sandbox-owner" },
+    { "name": "plat-sandbox-developer" },
+    { "name": "plat-sandbox-prod-deployer" },
+    { "name": "plat-sandbox-viewer" },
+    { "name": "plat-payments-owner" },
+    { "name": "plat-payments-developer" },
+    { "name": "plat-payments-prod-deployer" },
+    { "name": "plat-payments-viewer" }
+  ],
+  "clients": [
+    {
+      "clientId": "platform-portal",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "platform-local-secret",
+      "redirectUris": ["http://localhost:8000/*"],
+      "webOrigins": ["http://localhost:8000"],
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "claim.name": "groups"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@dev.local",
+      "firstName": "Alice",
+      "lastName": "Owner",
+      "credentials": [{ "type": "password", "value": "devpass", "temporary": false }],
+      "groups": ["/plat-payments-owner", "/plat-sandbox-owner"]
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@dev.local",
+      "firstName": "Bob",
+      "lastName": "Developer",
+      "credentials": [{ "type": "password", "value": "devpass", "temporary": false }],
+      "groups": ["/plat-payments-developer", "/plat-sandbox-developer"]
+    },
+    {
+      "username": "carol",
+      "enabled": true,
+      "email": "carol@dev.local",
+      "firstName": "Carol",
+      "lastName": "Approver",
+      "credentials": [{ "type": "password", "value": "devpass", "temporary": false }],
+      "groups": ["/plat-payments-developer", "/plat-payments-prod-deployer", "/plat-sandbox-developer", "/plat-sandbox-prod-deployer"]
+    },
+    {
+      "username": "dan",
+      "enabled": true,
+      "email": "dan@dev.local",
+      "firstName": "Dan",
+      "lastName": "Viewer",
+      "credentials": [{ "type": "password", "value": "devpass", "temporary": false }],
+      "groups": ["/plat-payments-viewer", "/plat-sandbox-viewer"]
+    },
+    {
+      "username": "eve",
+      "enabled": true,
+      "email": "eve@dev.local",
+      "firstName": "Eve",
+      "lastName": "Outsider",
+      "credentials": [{ "type": "password", "value": "devpass", "temporary": false }],
+      "groups": []
+    }
+  ]
+}

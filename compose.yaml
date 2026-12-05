@@ -1,0 +1,147 @@
+name: dev-platform
+
+networks:
+  kind:
+    name: kind
+    external: true
+
+volumes:
+  postgres_data:
+  forgejo_data:
+  registry_data:
+  gcs_data:
+
+services:
+  postgres:
+    image: docker.io/library/postgres:17-alpine
+    container_name: dev-platform-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: platform
+      POSTGRES_PASSWORD: platform
+      POSTGRES_DB: platform
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./local-dev/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro,Z
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U platform -d platform"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks:
+      kind:
+        aliases:
+          - postgres
+
+  redis:
+    image: docker.io/library/redis:7-alpine
+    container_name: dev-platform-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      kind:
+        aliases:
+          - redis
+
+  forgejo:
+    image: codeberg.org/forgejo/forgejo:10
+    container_name: dev-platform-forgejo
+    restart: unless-stopped
+    environment:
+      USER_UID: "1000"
+      USER_GID: "1000"
+      FORGEJO__database__DB_TYPE: sqlite3
+      FORGEJO__database__PATH: /data/gitea/forgejo.db
+      FORGEJO__server__DOMAIN: localhost
+      FORGEJO__server__HTTP_PORT: "3000"
+      FORGEJO__server__ROOT_URL: http://localhost:3000/
+      FORGEJO__server__SSH_DOMAIN: localhost
+      FORGEJO__server__SSH_PORT: "2222"
+      FORGEJO__server__SSH_LISTEN_PORT: "2222"
+      FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      FORGEJO__webhook__ALLOWED_HOST_LIST: "private,loopback,*.local,host.containers.internal"
+    ports:
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:2222:2222"
+    volumes:
+      - forgejo_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/healthz | grep -q ok"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      kind:
+        aliases:
+          - forgejo
+
+  registry:
+    image: docker.io/library/registry:2
+    container_name: dev-platform-registry
+    restart: unless-stopped
+    environment:
+      REGISTRY_STORAGE_DELETE_ENABLED: "true"
+    ports:
+      - "127.0.0.1:5001:5000"
+    volumes:
+      - registry_data:/var/lib/registry
+    networks:
+      kind:
+        aliases:
+          - registry
+
+  gcs:
+    image: docker.io/fsouza/fake-gcs-server:latest
+    container_name: dev-platform-gcs
+    restart: unless-stopped
+    command: ["-scheme", "http", "-port", "4443", "-external-url", "http://127.0.0.1:4443"]
+    ports:
+      - "127.0.0.1:4443:4443"
+    volumes:
+      - gcs_data:/storage
+    networks:
+      kind:
+        aliases:
+          - gcs
+
+  pubsub:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+    container_name: dev-platform-pubsub
+    restart: unless-stopped
+    profiles: ["emulators"]
+    command: ["gcloud", "beta", "emulators", "pubsub", "start", "--host-port=0.0.0.0:8085", "--project=local-sandbox"]
+    ports:
+      - "127.0.0.1:8085:8085"
+    networks:
+      kind:
+        aliases:
+          - pubsub
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1
+    container_name: dev-platform-keycloak
+    restart: unless-stopped
+    profiles: ["oidc"]
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_PORT: "8180"
+    ports:
+      - "127.0.0.1:8180:8180"
+    volumes:
+      - ./local-dev/keycloak/realm-platform-local.json:/opt/keycloak/data/import/realm-platform-local.json:ro,Z
+    networks:
+      kind:
+        aliases:
+          - keycloak

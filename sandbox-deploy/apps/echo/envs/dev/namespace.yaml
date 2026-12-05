@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sandbox-echo-dev
+  labels:
+    platform.example.com/tenant: sandbox
+    platform.example.com/app: echo
+    platform.example.com/env: dev

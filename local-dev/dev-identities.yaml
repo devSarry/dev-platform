@@ -1,0 +1,33 @@
+# Static dev identities for local runs and unit/feature tests.
+# Never loaded outside local/test environments; all IDs carry the dev- prefix.
+users:
+  - id: dev-alice
+    email: alice@dev.local
+    name: Alice Owner
+    groups:
+      - plat-payments-owner
+      - plat-sandbox-owner
+  - id: dev-bob
+    email: bob@dev.local
+    name: Bob Developer
+    groups:
+      - plat-payments-developer
+      - plat-sandbox-developer
+  - id: dev-carol
+    email: carol@dev.local
+    name: Carol Approver
+    groups:
+      - plat-payments-developer
+      - plat-payments-prod-deployer
+      - plat-sandbox-developer
+      - plat-sandbox-prod-deployer
+  - id: dev-dan
+    email: dan@dev.local
+    name: Dan Viewer
+    groups:
+      - plat-payments-viewer
+      - plat-sandbox-viewer
+  - id: dev-eve
+    email: eve@dev.local
+    name: Eve Outsider
+    groups: []

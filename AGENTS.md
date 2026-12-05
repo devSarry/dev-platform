@@ -1,8 +1,14 @@
-# Laravel for Go Application
+# Developer Platform Monorepo (Laravel for Go + GKE GitOps)
 
-This is a full-stack Laravel for Go application with an Inertia + React + TypeScript + Tailwind frontend.
+This monorepo is organized 1-folder-per-repo so each top-level folder mirrors a standalone production repository:
 
-## Project Layout
+- `platform-control/` — Full-stack Laravel for Go control plane + Inertia + React + TypeScript + Tailwind portal UI. Run `go` and `npm` commands inside `platform-control/` (or via root `Makefile`: `make dev`, `make test`, `make types-check`, `make check`).
+- `platform-infra/` — Cluster add-ons (Flux, Gateway API / GKE Gateway / Envoy Gateway, Knative Serving, KEDA, ESO, Config Connector) and Terraform bootstrap.
+- `sandbox-deploy/` — Sample tenant deploy repository (`apps/`, `clusters/`).
+- `sample-apps/` — Sample application repositories (.NET, Django) with `platform.yaml`.
+- `local-dev/`, `scripts/`, `compose.yaml`, `Makefile`, `docs/` — Local monorepo dev harness and documentation.
+
+## Control Plane Layout (`platform-control/`)
 
 - `bootstrap/app.go` — Application options (`bootstrap.Options()`), routes, middleware, database drivers, migrations, seeders, commands, schedule, listeners, jobs, and services.
 - `routes/` — Route definitions (`web.go`, `api.go`, `channels.go`).

@@ -1,0 +1,140 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: sandbox-deploy
+  namespace: flux-system
+spec:
+  interval: 1m
+  url: http://forgejo:3000/platform/sandbox-deploy.git
+  ref:
+    branch: main
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-gateway-controller
+  namespace: flux-system
+spec:
+  interval: 5m
+  path: ./clusters/local/gateway-controller
+  prune: true
+  wait: true
+  timeout: 5m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-gateway-config
+  namespace: flux-system
+spec:
+  interval: 5m
+  dependsOn:
+    - name: infra-gateway-controller
+  path: ./clusters/local/gateway-config
+  prune: true
+  wait: true
+  timeout: 3m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-knative-crds
+  namespace: flux-system
+spec:
+  interval: 5m
+  path: ./base/knative-serving/crds
+  prune: false
+  wait: true
+  timeout: 3m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-knative
+  namespace: flux-system
+spec:
+  interval: 5m
+  dependsOn:
+    - name: infra-knative-crds
+    - name: infra-gateway-config
+  path: ./clusters/local/knative
+  prune: true
+  wait: true
+  timeout: 5m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-keda
+  namespace: flux-system
+spec:
+  interval: 5m
+  path: ./base/keda
+  prune: true
+  wait: true
+  timeout: 5m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-eso
+  namespace: flux-system
+spec:
+  interval: 5m
+  path: ./base/external-secrets
+  prune: true
+  wait: true
+  timeout: 5m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-eso-store
+  namespace: flux-system
+spec:
+  interval: 5m
+  dependsOn:
+    - name: infra-eso
+  path: ./clusters/local/eso-store
+  prune: true
+  wait: true
+  timeout: 3m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: tenant-sandbox
+  namespace: flux-system
+spec:
+  interval: 2m
+  dependsOn:
+    - name: infra-knative
+    - name: infra-eso-store
+  path: ./clusters/local
+  prune: true
+  wait: true
+  timeout: 3m
+  sourceRef:
+    kind: GitRepository
+    name: sandbox-deploy
