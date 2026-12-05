@@ -1,0 +1,28 @@
+# Build status board
+
+Live tracker for the multi-agent build. The orchestrator (Opus 5.5) splits the plan into tasks, implementation agents (DeepSeek V4.1 Flash 1017 via OpenRouter) do the coding, and the orchestrator reviews, re-runs the checks, and commits each accepted task.
+
+Watch an agent live in a second terminal: `opencode -s <session-id>` (or from the parent session press `Down` for the subagent picker).
+
+## Tasks
+
+| # | Task | Phase | Agent session | Status | Review | Commit |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | Manifest renderer + JSON Schema + `platform:render` | 2 | `ses_db7879634ffeQCbC9aTvoMYRyx` | done | golden + kustomize tests re-run, output inspected | `0adafb6` |
+| A2 | Renderer: infra → predeploy → app Flux chain | 2 | `ses_db7879634ffeQCbC9aTvoMYRyx` | done | dependsOn chain inspected, tests re-run | `934b9f9` |
+| B1 | Postgres + domain model (tenants, apps, envs, groups, audit) | 3 | `ses_db7873e59ffek6mbO7PRLdnLUQ` | done | vet + tests re-run, code reviewed | `7df7c95` |
+| B2 | Identity port, dev sign-in, portal shell | 3 | `ses_db773ca53ffeJTLfrUpnQi1BQn` | done | tests re-run; live server: login → dashboard → tenant, 404 | `2813616` |
+| — | Unify app settings on `renderer.AppSettings` | 2/3 | orchestrator | done | tests re-run, reseeded | `f9295a7` |
+| C | .NET 10 AOT + Django sample apps, image build script | 1 | `ses_db786f594ffe0QUgONlb2mTDXB` | done | images in registry, digests verified | `45f2d96` |
+| D | Portal CRUD: tenants, apps, settings, environments, manifest preview | 3 | `ses_db7657eb4ffelJLqf90KKrNoGa` | running | | |
+| E | GitOps writer: Forgejo deploy repos, platform-tenants wiring, sync jobs | 3 | `ses_db76503a1ffe6C02q3ZIvgdZY4` | running | | |
+| F | Deployments (manual deploy by digest) + Flux/Knative status collector | 3/5 | — | planned | | |
+| G | Keycloak OIDC sign-in | 3 | — | planned | | |
+| H | Local end-to-end script + feature checklist | 3 | — | planned | | |
+
+## Defaults assumed (flag for review)
+
+- Control plane language: Go (Laravel for Go), as already scaffolded in the repo.
+- Local Git host: Forgejo (Gitea-compatible API). The production Git host is still an open question.
+- Platform admin group `plat-platform-admin` may create tenants (locally: dev-alice).
+- Pub/Sub → Eventing bridge: renderer emits Triggers filtered on the Pub/Sub event type; ingestion choice is still to be measured in Phase 1.
