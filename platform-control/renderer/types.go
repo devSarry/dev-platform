@@ -86,6 +86,16 @@ type Environment struct {
 	// written into the environment's infra directory and listed by its
 	// Kustomization. Renderer itself stays unaware of their kinds.
 	InfraExtras []InfraExtra `json:"infraExtras,omitempty"`
+	// Commands are one-off runs rendered as their own Kubernetes Jobs.
+	Commands []CommandRun `json:"commands,omitempty"`
+}
+
+// CommandRun is one one-off command. Image is the digest of the deployment
+// that was active when the run was created.
+type CommandRun struct {
+	ID    int64    `json:"id"`
+	Args  []string `json:"args"`
+	Image string   `json:"image"`
 }
 
 // InfraExtra is one extra infra-overlay file. Name must be a plain file name.
@@ -136,6 +146,8 @@ type SubjectFormatter func(group string) Subject
 // Options configures a render.
 type Options struct {
 	SubjectFormatter SubjectFormatter
+	// CommandTimeoutSeconds caps a command Job's runtime. Zero uses 15 minutes.
+	CommandTimeoutSeconds int
 }
 
 // LocalSubjects renders group subjects for a cluster using local identities.

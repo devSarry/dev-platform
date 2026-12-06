@@ -11,6 +11,7 @@ var All = []laravel.Listener{
 	laravel.Listen(SyncTenantOnEnvironmentDeleted),
 	laravel.Listen(ProvisionResourceOnResourceRequested),
 	laravel.Listen(DeployOnDeploymentCreated),
+	laravel.Listen(SyncCommandRunOnCreated),
 	laravel.Listen(NotifyOnEnvironmentCreated),
 	laravel.Listen(NotifyOnEnvironmentUpdated),
 	laravel.Listen(NotifyOnEnvironmentDeleted),

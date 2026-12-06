@@ -33,6 +33,10 @@ type DeploymentCreated struct {
 	DeploymentID int64
 }
 
+type CommandRunCreated struct {
+	CommandRunID int64
+}
+
 // ResourceRequested asks the queue to provision, rotate or detach a managed
 // environment resource.
 type ResourceRequested struct {

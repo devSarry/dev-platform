@@ -12,6 +12,7 @@ import (
 type LogQuery struct {
 	Namespace     string
 	Process       string
+	Selector      string
 	Since         time.Time
 	Until         time.Time
 	Contains      string

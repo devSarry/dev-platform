@@ -24,7 +24,7 @@ func TestRenderCommandWritesDeployTreeAndPreservesOverrides(t *testing.T) {
 
 	client := tests.New(t)
 	args := []string{"platform:render", "--input", input, "--out", out}
-	client.CommandArgs(args).AssertSuccessful().AssertErrorOutputContains("Rendered 10 files for tenant sandbox")
+	client.CommandArgs(args).AssertSuccessful().AssertErrorOutputContains("Rendered 11 files for tenant sandbox")
 
 	content, err := os.ReadFile(overrides)
 	if err != nil {

@@ -170,6 +170,21 @@ func (e Environment) Validate() error {
 		}
 	}
 
+	if len(e.Commands) > 0 && e.Image == nil {
+		return fmt.Errorf("environment %q: command runs require a deployed image", e.Name)
+	}
+	for _, run := range e.Commands {
+		if run.ID <= 0 {
+			return fmt.Errorf("environment %q: command run id must be positive", e.Name)
+		}
+		if len(run.Args) == 0 {
+			return fmt.Errorf("environment %q: command run %d has no arguments", e.Name, run.ID)
+		}
+		if run.Image != "" && !digestPattern.MatchString(run.Image) {
+			return fmt.Errorf("environment %q: command run %d image digest %q must match sha256:<64 hex>", e.Name, run.ID, run.Image)
+		}
+	}
+
 	return nil
 }
 

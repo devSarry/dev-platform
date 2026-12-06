@@ -46,7 +46,7 @@ func (k *kubernetesLogs) Query(ctx context.Context, query LogQuery) ([]LogLine, 
 		return nil, err
 	}
 
-	pods, err := client.CoreV1().Pods(query.Namespace).List(ctx, metav1.ListOptions{})
+	pods, err := client.CoreV1().Pods(query.Namespace).List(ctx, metav1.ListOptions{LabelSelector: query.Selector})
 	if err != nil {
 		if apierrors.IsNotFound(err) {
 			return []LogLine{}, nil

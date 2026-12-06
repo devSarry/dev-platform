@@ -1,6 +1,14 @@
 package renderer
 
-import "sort"
+import (
+	"sort"
+	"strconv"
+)
+
+const (
+	commandRunLabel       = "platform.example.com/command-run"
+	defaultCommandTimeout = 900
+)
 
 func renderBase(files Files, tenant string, settings AppSettings) error {
 	base := "apps/" + settings.Name + "/base"
@@ -94,6 +102,82 @@ func renderPreDeployBase(files Files, tenant string, settings AppSettings) error
 	}
 
 	return files.add(base+"/kustomization.yaml", content)
+}
+
+// renderCommands writes one Job per command run plus an empty Kustomization
+// when there are none, so Flux prunes Jobs for runs that dropped out of Git.
+func renderCommands(files Files, settings AppSettings, environment Environment, timeoutSeconds int) error {
+	directory := "apps/" + settings.Name + "/envs/" + environment.Name + "/commands"
+	timeout := timeoutSeconds
+	if timeout <= 0 {
+		timeout = defaultCommandTimeout
+	}
+
+	process := settings.Processes["web"]
+	runs := append([]CommandRun(nil), environment.Commands...)
+	sort.Slice(runs, func(i, j int) bool { return runs[i].ID < runs[j].ID })
+
+	resources := make([]string, 0, len(runs))
+	for _, run := range runs {
+		image := environment.Image.Repository + "@" + run.Image
+		if run.Image == "" {
+			image = environment.Image.Repository + "@" + environment.Image.Digest
+		}
+
+		labels := workloadLabels(environment.Tenant, settings.Name, "command")
+		labels[commandRunLabel] = strconv.FormatInt(run.ID, 10)
+		content, err := document(jobManifest{
+			APIVersion: "batch/v1",
+			Kind:       "Job",
+			Metadata: objectMeta{
+				Name:   settings.Name + "-cmd-" + strconv.FormatInt(run.ID, 10),
+				Labels: labels,
+			},
+			Spec: batchJobSpec{
+				TTLSecondsAfterFinished: intPointer(3600),
+				BackoffLimit:            intPointer(0),
+				ActiveDeadlineSeconds:   intPointer(timeout),
+				Template: jobSpecTemplate{
+					Metadata: templateMeta{Labels: labels},
+					Spec: podSpec{
+						ServiceAccountName: settings.Name,
+						Containers: []container{{
+							Name:    "app",
+							Image:   image,
+							Args:    run.Args,
+							EnvFrom: envFrom(settings.Name),
+							Resources: resourceRequirements{
+								Requests: resourceList{CPU: processCPU(process), Memory: processMemory(process)},
+								Limits:   resourceList{Memory: processMemory(process)},
+							},
+						}},
+						RestartPolicy: "Never",
+					},
+				},
+			},
+		})
+		if err != nil {
+			return err
+		}
+
+		name := strconv.FormatInt(run.ID, 10) + ".yaml"
+		if err := files.add(directory+"/"+name, content); err != nil {
+			return err
+		}
+		resources = append(resources, name)
+	}
+
+	content, err := document(kustomizationFile{
+		APIVersion: "kustomize.config.k8s.io/v1beta1",
+		Kind:       "Kustomization",
+		Namespace:  environment.Namespace(),
+		Resources:  resources,
+	})
+	if err != nil {
+		return err
+	}
+
+	return files.add(directory+"/kustomization.yaml", content)
 }
 
 func baseObjects(tenant string, settings AppSettings, name string, process Process) ([]any, error) {
