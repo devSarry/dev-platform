@@ -18,7 +18,7 @@ import (
 var update = flag.Bool("update", false, "update golden files")
 
 func TestGolden(t *testing.T) {
-	for _, name := range []string{"payments", "sandbox", "resources"} {
+	for _, name := range []string{"payments", "sandbox", "resources", "commands"} {
 		t.Run(name, func(t *testing.T) {
 			tenant := loadTenant(t, name)
 			files := renderFixture(t, tenant)
@@ -52,7 +52,7 @@ func TestGolden(t *testing.T) {
 }
 
 func TestRenderIsDeterministic(t *testing.T) {
-	for _, name := range []string{"payments", "sandbox"} {
+	for _, name := range []string{"payments", "sandbox", "commands"} {
 		t.Run(name, func(t *testing.T) {
 			tenant := loadTenant(t, name)
 			first, err := RenderTenant(tenant, Options{SubjectFormatter: LocalSubjects})
@@ -323,7 +323,7 @@ func TestKustomizeBuildsEveryOverlay(t *testing.T) {
 		t.Skip("kustomize is not on PATH")
 	}
 
-	for _, name := range []string{"payments", "sandbox"} {
+	for _, name := range []string{"payments", "sandbox", "commands"} {
 		t.Run(name, func(t *testing.T) {
 			tenant := loadTenant(t, name)
 			files := renderFixture(t, tenant)
@@ -370,6 +370,16 @@ func TestKustomizeBuildsEveryOverlay(t *testing.T) {
 						t.Errorf("%s/%s: unexpected Deployment", appName, environment.Name)
 					}
 
+					commands := buildAndCheck(t, filepath.Join(directory, "commands"), nil)
+					if len(environment.Commands) > 0 {
+						if !strings.Contains(string(commands), "kind: Job") {
+							t.Errorf("%s/%s: expected command Jobs", appName, environment.Name)
+						}
+						if !strings.Contains(string(commands), "namespace: "+tenant.Name+"-"+appName+"-"+environment.Name) {
+							t.Errorf("%s/%s: command Jobs are missing their namespace", appName, environment.Name)
+						}
+					}
+
 					preDeploy := filepath.Join(directory, "predeploy")
 					if _, err := os.Stat(preDeploy); errors.Is(err, os.ErrNotExist) {
 						continue
@@ -385,6 +395,42 @@ func TestKustomizeBuildsEveryOverlay(t *testing.T) {
 	}
 }
 
+func TestCommandJobsUseEachRunImage(t *testing.T) {
+	files := renderTenant(t, "commands")
+
+	for _, name := range []string{"7.yaml", "8.yaml"} {
+		content, ok := files["apps/cmds/envs/dev/commands/"+name]
+		if !ok {
+			t.Fatalf("missing command Job %s", name)
+		}
+		job := string(content)
+		for _, want := range []string{"kind: Job", "backoffLimit: 0", "activeDeadlineSeconds: 900", "ttlSecondsAfterFinished: 3600", "restartPolicy: Never"} {
+			if !strings.Contains(job, want) {
+				t.Errorf("%s is missing %q:\n%s", name, want, job)
+			}
+		}
+	}
+
+	job7 := string(files["apps/cmds/envs/dev/commands/7.yaml"])
+	for _, want := range []string{
+		"name: cmds-cmd-7",
+		"image: localhost:5001/sample/hello-django@sha256:b1b2c3d4b1b2c3d4b1b2c3d4b1b2c3d4b1b2c3d4b1b2c3d4b1b2c3d4b1b2c3d4",
+		`platform.example.com/command-run: "7"`,
+		"name: cmds-env",
+		"name: cmds-secrets",
+		"serviceAccountName: cmds",
+	} {
+		if !strings.Contains(job7, want) {
+			t.Errorf("command Job 7 is missing %q:\n%s", want, job7)
+		}
+	}
+
+	job8 := string(files["apps/cmds/envs/dev/commands/8.yaml"])
+	if !strings.Contains(job8, `- '{"rows": 2}'`) {
+		t.Errorf("command Job 8 did not keep the quoted argument:\n%s", job8)
+	}
+}
+
 func TestFluxDependencyChain(t *testing.T) {
 	t.Run("app with pre-deploy job", func(t *testing.T) {
 		files := renderTenant(t, "payments")
@@ -394,6 +440,7 @@ func TestFluxDependencyChain(t *testing.T) {
 			"payments-payments-api-dev-infra",
 			"payments-payments-api-dev-predeploy",
 			"payments-payments-api-dev",
+			"payments-payments-api-dev-commands",
 		}
 		if got := fluxNames(documents); !equalStrings(got, wantNames) {
 			t.Fatalf("Kustomizations = %v, want %v", got, wantNames)
@@ -422,13 +469,23 @@ func TestFluxDependencyChain(t *testing.T) {
 		if documents[2].Spec.Path != "./apps/payments-api/envs/dev" {
 			t.Errorf("app path = %q", documents[2].Spec.Path)
 		}
+
+		if got := fluxDependencyNames(documents[3]); !equalStrings(got, []string{"payments-payments-api-dev-infra"}) {
+			t.Errorf("commands dependsOn = %v", got)
+		}
+		if documents[3].Spec.Path != "./apps/payments-api/envs/dev/commands" {
+			t.Errorf("commands path = %q", documents[3].Spec.Path)
+		}
+		if documents[3].Spec.Wait || !documents[3].Spec.Prune {
+			t.Errorf("unexpected commands spec: %+v", documents[3].Spec)
+		}
 	})
 
 	t.Run("app without pre-deploy job", func(t *testing.T) {
 		files := renderTenant(t, "sandbox")
 		documents := fluxDocuments(t, files["clusters/local/sandbox-hello-django-dev.yaml"])
 
-		wantNames := []string{"sandbox-hello-django-dev-infra", "sandbox-hello-django-dev"}
+		wantNames := []string{"sandbox-hello-django-dev-infra", "sandbox-hello-django-dev", "sandbox-hello-django-dev-commands"}
 		if got := fluxNames(documents); !equalStrings(got, wantNames) {
 			t.Fatalf("Kustomizations = %v, want %v", got, wantNames)
 		}

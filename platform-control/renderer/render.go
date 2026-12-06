@@ -61,7 +61,7 @@ func RenderTenant(tenant Tenant, opts Options) (Files, error) {
 			environment.App = settings.Name
 			environment.Groups = GroupsFor(tenant.Name)
 
-			if err := renderEnvironment(files, tenant.Name, settings, environment, opts.SubjectFormatter); err != nil {
+			if err := renderEnvironment(files, tenant.Name, settings, environment, opts); err != nil {
 				return nil, err
 			}
 
@@ -120,12 +120,12 @@ func RenderOverridesScaffold(app string) Files {
 func renderFlux(files Files, tenant, app string, environment Environment, namespace string, preDeploy bool) error {
 	basePath := "./apps/" + app + "/envs/" + environment.Name
 	manifests := []any{
-		fluxKustomization(tenant, namespace+"-infra", basePath+"/infra", "2m", false, ""),
+		fluxKustomization(tenant, namespace+"-infra", basePath+"/infra", "2m", false, true, ""),
 	}
 
 	if preDeploy {
 		manifests = append(manifests,
-			fluxKustomization(tenant, namespace+"-predeploy", basePath+"/predeploy", "5m", true, namespace+"-infra"),
+			fluxKustomization(tenant, namespace+"-predeploy", basePath+"/predeploy", "5m", true, true, namespace+"-infra"),
 		)
 	}
 
@@ -135,7 +135,8 @@ func renderFlux(files Files, tenant, app string, environment Environment, namesp
 			dependsOn = namespace + "-predeploy"
 		}
 		manifests = append(manifests,
-			fluxKustomization(tenant, namespace, basePath, "5m", false, dependsOn),
+			fluxKustomization(tenant, namespace, basePath, "5m", false, true, dependsOn),
+			fluxKustomization(tenant, namespace+"-commands", basePath+"/commands", "5m", false, false, namespace+"-infra"),
 		)
 	}
 
@@ -147,12 +148,12 @@ func renderFlux(files Files, tenant, app string, environment Environment, namesp
 	return files.add("clusters/"+environment.Cluster+"/"+namespace+".yaml", content)
 }
 
-func fluxKustomization(tenant, name, path, timeout string, force bool, dependsOn string) fluxKustomizationManifest {
+func fluxKustomization(tenant, name, path, timeout string, force, wait bool, dependsOn string) fluxKustomizationManifest {
 	spec := fluxKustomizationSpec{
 		Interval: "1m",
 		Path:     path,
 		Prune:    true,
-		Wait:     true,
+		Wait:     wait,
 		Timeout:  timeout,
 		Force:    force,
 		SourceRef: fluxSourceRef{

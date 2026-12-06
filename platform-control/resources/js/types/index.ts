@@ -131,6 +131,41 @@ export interface DeploymentPagination {
     next: string;
 }
 
+export interface CommandRun {
+    id: number;
+    command: string;
+    args: string[];
+    process: string;
+    status: 'pending' | 'committed' | 'running' | 'succeeded' | 'failed' | 'expired';
+    exit_code: number | null;
+    started_at: string | null;
+    finished_at: string | null;
+    created_at: string;
+    git_commit: string | null;
+    triggered_by_name: string;
+    duration_seconds: number | null;
+}
+
+export interface CommandProcess {
+    name: string;
+    type: string;
+    command: string;
+}
+
+export interface CommandOutput {
+    command: CommandRun;
+    lines: LogLine[];
+    available: boolean;
+    message: string;
+}
+
+export interface CommandEnvironment {
+    name: string;
+    tier: string;
+    namespace: string;
+    status: string;
+}
+
 export interface EnvironmentDetail extends EnvironmentSummary {
     cluster: string;
     env: EnvVar[];

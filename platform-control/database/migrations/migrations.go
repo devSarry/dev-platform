@@ -20,4 +20,5 @@ var All = []db.Migration{
 	{Name: "2026_12_06_000011_create_notification_channels_table", Run: createNotificationChannelsTable},
 	{Name: "2026_12_06_000012_create_alert_rules_table", Run: createAlertRulesTable},
 	{Name: "2026_12_06_000013_create_alert_routes_table", Run: createAlertRoutesTable},
+	{Name: "2026_12_06_000014_create_command_runs_table", Run: createCommandRunsTable},
 }

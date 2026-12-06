@@ -96,6 +96,16 @@ func (u *User) CanDeployTo(t Tenant, e Environment) bool {
 	return u.HasRole(t, RoleOwner) || u.HasRole(t, RoleDeveloper)
 }
 
+// CanRunCommands lets owners and developers run commands outside prod. Prod
+// commands need the owner or prod-deployer role, like deployments.
+func (u *User) CanRunCommands(t Tenant, e Environment) bool {
+	if e.Tier == TierProd {
+		return u.HasRole(t, RoleOwner) || u.HasRole(t, RoleProdDeployer)
+	}
+
+	return u.HasRole(t, RoleOwner) || u.HasRole(t, RoleDeveloper)
+}
+
 func (u *User) CanEditOverrides(t Tenant) bool {
 	return u.HasRole(t, RoleOwner) || u.HasRole(t, RoleDeveloper)
 }
@@ -145,6 +155,12 @@ func ManageEnvironments(t Tenant) auth.Ability[User] {
 func DeployToEnvironment(t Tenant, e Environment) auth.Ability[User] {
 	return func(_ context.Context, u *User) error {
 		return auth.Allow(u.CanDeployTo(t, e))
+	}
+}
+
+func RunCommands(t Tenant, e Environment) auth.Ability[User] {
+	return func(_ context.Context, u *User) error {
+		return auth.Allow(u.CanRunCommands(t, e))
 	}
 }
 

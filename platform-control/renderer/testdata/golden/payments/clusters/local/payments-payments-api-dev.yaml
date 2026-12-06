@@ -48,3 +48,20 @@ spec:
     name: payments-deploy
   dependsOn:
     - name: payments-payments-api-dev-predeploy
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: payments-payments-api-dev-commands
+  namespace: flux-system
+spec:
+  interval: 1m
+  path: ./apps/payments-api/envs/dev/commands
+  prune: true
+  wait: false
+  timeout: 5m
+  sourceRef:
+    kind: GitRepository
+    name: payments-deploy
+  dependsOn:
+    - name: payments-payments-api-dev-infra

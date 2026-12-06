@@ -11,7 +11,13 @@ type Fake struct {
 	KustomizationStatuses map[string]KustomizationStatus
 	// ServiceStatuses maps a namespace to its Knative Services.
 	ServiceStatuses map[string][]ServiceStatus
-	// Err makes both reads fail.
+	// JobStatuses maps a namespace to its command Jobs.
+	JobStatuses map[string][]JobStatus
+	// ReconcileCalls records the Kustomizations asked to reconcile.
+	ReconcileCalls []string
+	// ReconcileErr makes RequestReconcile fail.
+	ReconcileErr error
+	// Err makes reads fail.
 	Err error
 
 	mutex sync.Mutex
@@ -22,6 +28,7 @@ func NewFake() *Fake {
 	return &Fake{
 		KustomizationStatuses: map[string]KustomizationStatus{},
 		ServiceStatuses:       map[string][]ServiceStatus{},
+		JobStatuses:           map[string][]JobStatus{},
 	}
 }
 
@@ -56,4 +63,29 @@ func (f *Fake) Services(ctx context.Context, namespace string) ([]ServiceStatus,
 	}
 
 	return append([]ServiceStatus(nil), f.ServiceStatuses[namespace]...), nil
+}
+
+// Jobs returns the configured command Jobs for namespace.
+func (f *Fake) Jobs(ctx context.Context, namespace, selector string) ([]JobStatus, error) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
+	if f.Err != nil {
+		return nil, f.Err
+	}
+
+	return append([]JobStatus(nil), f.JobStatuses[namespace]...), nil
+}
+
+// RequestReconcile records the Kustomization and returns the configured error.
+func (f *Fake) RequestReconcile(ctx context.Context, kustomization string) error {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
+	if f.ReconcileErr != nil {
+		return f.ReconcileErr
+	}
+	f.ReconcileCalls = append(f.ReconcileCalls, kustomization)
+
+	return nil
 }

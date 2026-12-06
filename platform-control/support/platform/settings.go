@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"go.laravel.com/config"
 
@@ -21,6 +22,7 @@ type Settings struct {
 	SecretStoreName    string
 	RegistryHost       string
 	RegistryExampleOrg string
+	CommandTimeout     time.Duration
 }
 
 // SettingsFromEnv builds the platform settings from the application
@@ -34,6 +36,7 @@ func SettingsFromEnv(env *config.Env) (Settings, error) {
 		SecretStoreName:    env.String("PLATFORM_SECRET_STORE", "platform-secrets"),
 		RegistryHost:       env.String("IMAGE_REGISTRY_HOST", "localhost:5001"),
 		RegistryExampleOrg: env.String("IMAGE_REGISTRY_EXAMPLE_ORG", "sample"),
+		CommandTimeout:     env.Value("COMMAND_TIMEOUT", 15*time.Minute, time.ParseDuration),
 	}
 
 	switch strings.ToLower(settings.RBACSubjects) {

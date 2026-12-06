@@ -204,6 +204,7 @@ function buildTabs(url: string, tenantBase: string, appBase: string, envBase: st
         return [
             { label: 'Environment', href: envBase },
             { label: 'Deployments', href: `${envBase}/deployments` },
+            { label: 'Commands', href: `${envBase}/commands` },
             { label: 'Monitoring', href: `${envBase}/monitoring` },
             { label: 'Manifests', href: `${envBase}/manifests` },
             { label: 'Settings', href: `${envBase}/settings` },

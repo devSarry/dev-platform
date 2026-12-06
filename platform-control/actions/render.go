@@ -3,7 +3,9 @@ package actions
 import (
 	"context"
 	"strings"
+	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/model"
 
 	"app/alerts"
@@ -15,7 +17,10 @@ import (
 // RenderOptions returns the render options the deployment needs, such as how
 // RBAC group subjects are spelled.
 func RenderOptions(settings platform.Settings) renderer.Options {
-	return renderer.Options{SubjectFormatter: settings.SubjectFormatter()}
+	return renderer.Options{
+		SubjectFormatter:      settings.SubjectFormatter(),
+		CommandTimeoutSeconds: int(settings.CommandTimeout.Seconds()),
+	}
 }
 
 // RenderInput builds the renderer's tenant document from the database. An
@@ -36,6 +41,7 @@ func RenderInput(ctx context.Context, tenant models.Tenant, backend alerts.Backe
 		return renderer.Tenant{}, err
 	}
 
+	now := date.Now(ctx)
 	input := renderer.Tenant{Name: tenant.Slug, Apps: make([]renderer.TenantApp, 0, len(applications)), ExtraFiles: renderer.Files{}}
 	for _, application := range applications {
 		environments, err := model.Query[models.Environment]().
@@ -90,6 +96,18 @@ func RenderInput(ctx context.Context, tenant models.Tenant, backend alerts.Backe
 				}
 			}
 
+			runs, err := renderableCommandRuns(ctx, environment.ID, now)
+			if err != nil {
+				return renderer.Tenant{}, err
+			}
+			for _, run := range runs {
+				item.Commands = append(item.Commands, renderer.CommandRun{
+					ID:    run.ID,
+					Args:  run.Args.V,
+					Image: run.Image,
+				})
+			}
+
 			if err := attachAlerts(ctx, backend, tenant, application, environment, &item, &input); err != nil {
 				return renderer.Tenant{}, err
 			}
@@ -101,6 +119,24 @@ func RenderInput(ctx context.Context, tenant models.Tenant, backend alerts.Backe
 	}
 
 	return input, nil
+}
+
+// renderableCommandRuns keeps unfinished runs and ones that finished within
+// the last hour in Git. Older runs drop out and Flux prunes their Jobs.
+func renderableCommandRuns(ctx context.Context, environmentID int64, now time.Time) ([]models.CommandRun, error) {
+	return model.Query[models.CommandRun]().
+		WhereEq("environment_id", environmentID).
+		WhereGroup(func(query *model.Builder[models.CommandRun]) *model.Builder[models.CommandRun] {
+			return query.
+				WhereIn("status", []string{
+					string(models.CommandRunPending),
+					string(models.CommandRunCommitted),
+					string(models.CommandRunRunning),
+				}).
+				OrWhereGe("finished_at", now.Add(-time.Hour))
+		}).
+		OrderBy("id").
+		Get(ctx)
 }
 
 func attachAlerts(

@@ -1,0 +1,44 @@
+{
+  "name": "commands",
+  "apps": [
+    {
+      "settings": {
+        "apiVersion": "platform.example.com/v1",
+        "kind": "App",
+        "name": "cmds",
+        "runtime": "python",
+        "processes": {
+          "web": {
+            "type": "web",
+            "command": "python manage.py runserver",
+            "port": 8080,
+            "healthCheck": "/healthz"
+          }
+        }
+      },
+      "environments": [
+        {
+          "name": "dev",
+          "tier": "dev",
+          "cluster": "local",
+          "image": {
+            "repository": "localhost:5001/sample/hello-django",
+            "digest": "sha256:a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4"
+          },
+          "commands": [
+            {
+              "id": 7,
+              "args": ["python", "manage.py", "migrate"],
+              "image": "sha256:b1b2c3d4b1b2c3d4b1b2c3d4b1b2c3d4b1b2c3d4b1b2c3d4b1b2c3d4b1b2c3d4"
+            },
+            {
+              "id": 8,
+              "args": ["python", "manage.py", "report", "--format", "{\"rows\": 2}"],
+              "image": "sha256:c1b2c3d4c1b2c3d4c1b2c3d4c1b2c3d4c1b2c3d4c1b2c3d4c1b2c3d4c1b2c3d4"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

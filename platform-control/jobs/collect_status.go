@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/queue"
 
+	"app/commandruns"
 	"app/deployments"
 	"app/models"
 )
@@ -27,6 +28,9 @@ func (CollectStatus) Handle(ctx context.Context) error {
 
 	for _, environmentID := range environmentIDs {
 		if err := deployments.CollectEnvironmentStatus(ctx, environmentID); err != nil {
+			return err
+		}
+		if err := commandruns.CollectEnvironment(ctx, environmentID); err != nil {
 			return err
 		}
 	}

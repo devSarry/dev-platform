@@ -11,7 +11,7 @@ const (
 	forceSyncAnnotation         = "force-sync"
 )
 
-func renderEnvironment(files Files, tenant string, settings AppSettings, environment Environment, formatter SubjectFormatter) error {
+func renderEnvironment(files Files, tenant string, settings AppSettings, environment Environment, opts Options) error {
 	directory := "apps/" + settings.Name + "/envs/" + environment.Name
 	namespace := environment.Namespace()
 	infraDirectory := directory + "/infra"
@@ -36,7 +36,7 @@ func renderEnvironment(files Files, tenant string, settings AppSettings, environ
 		return err
 	}
 
-	rbacContent, err := document(roleBindingObjects(tenant, environment, formatter)...)
+	rbacContent, err := document(roleBindingObjects(tenant, environment, opts.SubjectFormatter)...)
 	if err != nil {
 		return err
 	}
@@ -105,7 +105,7 @@ func renderEnvironment(files Files, tenant string, settings AppSettings, environ
 		}
 	}
 
-	return nil
+	return renderCommands(files, settings, environment, opts.CommandTimeoutSeconds)
 }
 
 func infraOverlay(namespace string, extras []string) ([]byte, error) {

@@ -162,6 +162,7 @@ type jobSpecWrapper struct {
 type batchJobSpec struct {
 	TTLSecondsAfterFinished *int            `yaml:"ttlSecondsAfterFinished,omitempty"`
 	BackoffLimit            *int            `yaml:"backoffLimit,omitempty"`
+	ActiveDeadlineSeconds   *int            `yaml:"activeDeadlineSeconds,omitempty"`
 	Template                jobSpecTemplate `yaml:"template"`
 }
 
