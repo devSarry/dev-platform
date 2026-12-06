@@ -40,7 +40,7 @@ func TestDevelopersSetRotateAndDeleteSecretValues(t *testing.T) {
 		return !strings.Contains(status, "from-secret-1")
 	})
 
-	if got, ok := store.Value("payments-payments-api-dev", "GREETING"); !ok || got != "from-secret-1" {
+	if got, ok := store.SeedValue("payments-payments-api-dev", "GREETING"); !ok || got != "from-secret-1" {
 		t.Fatalf("stored value is %q (present %v), want from-secret-1", got, ok)
 	}
 
@@ -88,7 +88,7 @@ func TestDevelopersSetRotateAndDeleteSecretValues(t *testing.T) {
 		return !strings.Contains(status, "from-secret-2")
 	})
 
-	if got, _ := store.Value("payments-payments-api-dev", "GREETING"); got != "from-secret-2" {
+	if got, _ := store.SeedValue("payments-payments-api-dev", "GREETING"); got != "from-secret-2" {
 		t.Fatalf("rotated value is %q, want from-secret-2", got)
 	}
 
@@ -116,7 +116,7 @@ func TestDevelopersSetRotateAndDeleteSecretValues(t *testing.T) {
 		Delete("/tenants/payments/apps/payments-api/envs/dev/settings/secrets/GREETING").
 		AssertRedirect("/tenants/payments/apps/payments-api/envs/dev/settings/variables")
 
-	if _, ok := store.Value("payments-payments-api-dev", "GREETING"); ok {
+	if _, ok := store.SeedValue("payments-payments-api-dev", "GREETING"); ok {
 		t.Error("the value should be deleted")
 	}
 
@@ -168,7 +168,7 @@ func TestAddingASecretNameUpdatesApplicationSettings(t *testing.T) {
 	if updated.SettingsVersion != application.SettingsVersion+1 {
 		t.Errorf("settings version is %d, want %d", updated.SettingsVersion, application.SettingsVersion+1)
 	}
-	if got, ok := store.Value("payments-payments-api-dev", "STRIPE_API_KEY"); !ok || got != "sk_live_123" {
+	if got, ok := store.SeedValue("payments-payments-api-dev", "STRIPE_API_KEY"); !ok || got != "sk_live_123" {
 		t.Errorf("stored value is %q (present %v)", got, ok)
 	}
 

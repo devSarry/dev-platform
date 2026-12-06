@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/alertrules"
 	"app/handlers/applications"
 	"app/handlers/appsettings"
 	"app/handlers/dashboard"
@@ -19,6 +20,7 @@ import (
 	"app/handlers/envstatus"
 	"app/handlers/envvariables"
 	"app/handlers/manifests"
+	"app/handlers/notifications"
 	"app/handlers/oidc"
 	"app/handlers/sessions"
 	"app/handlers/tenants"
@@ -49,6 +51,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Put("/tenants/{tenant:slug}/settings", tenants.Update).Name("tenants.settings.update")
 		route.Get("/tenants/{tenant:slug}/settings/members", tenants.Members).Name("tenants.settings.members")
 		route.Get("/tenants/{tenant:slug}/settings/audit", tenants.Audit).Name("tenants.settings.audit")
+		route.Get("/tenants/{tenant:slug}/settings/notifications", notifications.Index).Name("tenants.settings.notifications")
+		route.Post("/tenants/{tenant:slug}/settings/notifications", notifications.Store)
+		route.Delete("/tenants/{tenant:slug}/settings/notifications/{channel}", notifications.Destroy)
+		route.Post("/tenants/{tenant:slug}/settings/notifications/{channel}/test", notifications.Test)
+		route.Get("/tenants/{tenant:slug}/settings/alerts", alertrules.Index).Name("tenants.settings.alerts")
+		route.Post("/tenants/{tenant:slug}/settings/alerts", alertrules.Store)
+		route.Put("/tenants/{tenant:slug}/settings/alerts/{rule}", alertrules.Update)
 		route.Redirect("/tenants/{tenant:slug}/members", "/tenants/{tenant:slug}/settings/members")
 		route.Redirect("/tenants/{tenant:slug}/audit", "/tenants/{tenant:slug}/settings/audit")
 
@@ -82,6 +91,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/monitoring/requests", envmonitoring.Requests).Name("environments.monitoring.requests")
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/monitoring/metrics", envmonitoring.Metrics).Name("environments.monitoring.metrics")
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/monitoring/logs", envmonitoring.Logs).Name("environments.monitoring.logs")
+		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/monitoring/alerts", envmonitoring.Alerts).Name("environments.monitoring.alerts")
 		route.Post("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/status", envstatus.Store).Name("environments.status")
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/manifests", manifests.ShowEnvironment).Name("environments.manifests")
 		route.Put("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}", environments.Update).Name("environments.update")

@@ -19,6 +19,7 @@ import (
 	"app/jobs"
 	"app/listeners"
 	"app/models"
+	"app/notify"
 	"app/resources"
 	"app/routes"
 	"app/services"
@@ -43,7 +44,15 @@ func Options() laravel.Options {
 		Views: resources.Views,
 
 		// Secret values must never reach the session as old input...
-		Errors: web.Errors{DontFlash: []string{"value"}},
+		Errors: web.Errors{DontFlash: []string{"value", "webhook_url"}},
+
+		Register: func(registrar *laravel.Registrar) error {
+			registrar.Mailer("smtp", notify.NewSMTPTransport(
+				registrar.Env().String("MAIL_SMTP_HOST", "127.0.0.1:1025"),
+			))
+
+			return nil
+		},
 
 		Drivers:    []db.Driver{postgres.Driver},
 		Migrations: migrations.All,

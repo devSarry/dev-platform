@@ -2,6 +2,7 @@ package tenants
 
 import (
 	"sort"
+	"strings"
 	"time"
 
 	"go.laravel.com/auth"
@@ -248,9 +249,29 @@ func Overview(r *web.Request) *web.Response {
 			"manageApplications": user.CanManageApplications(tenant),
 		},
 		"metrics_error": "",
+		"alerts_error":  "",
 	}
 	if metricsErr != nil {
 		props["metrics_error"] = metricsErr.Error()
+	}
+
+	if active, err := services.From(r).Alerts.Active(r, tenant.Slug); err != nil {
+		props["alerts_error"] = err.Error()
+	} else {
+		views := make([]alertView, 0, len(active))
+		for _, alert := range active {
+			environment := strings.TrimSpace(alert.App + " · " + alert.Environment)
+			if environment == "" {
+				environment = alert.Environment
+			}
+			views = append(views, alertView{
+				Severity:    alert.Severity,
+				Title:       alert.Title,
+				Environment: environment,
+				Since:       alert.Since,
+			})
+		}
+		props["alerts"] = views
 	}
 
 	rows := make([]overviewEnvironment, 0, len(targets))

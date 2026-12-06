@@ -15,7 +15,8 @@ import (
 // ErrNotImplemented is returned by adapters that are listed but not built yet.
 var ErrNotImplemented = errors.New("secrets: provider is not implemented")
 
-// Store sets, rotates and deletes secret values. It never returns values.
+// Store sets, rotates and deletes secret values. Handlers never expose a
+// value; only trusted adapters (such as the notifier) read one.
 type Store interface {
 	// Put merges the named values into the entry for key.
 	Put(ctx context.Context, key string, values map[string]string) error
@@ -24,6 +25,9 @@ type Store interface {
 	// Names reports which names have a value under key and when each was last
 	// written. Values never appear here.
 	Names(ctx context.Context, key string) (map[string]time.Time, error)
+	// Value reads one value for an adapter that must use it, such as the
+	// webhook URL a notifier posts to. It is never rendered or shown.
+	Value(ctx context.Context, key, name string) (string, bool, error)
 }
 
 // Config holds the secret store connection settings.

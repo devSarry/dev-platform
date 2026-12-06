@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/alerts"
 	"app/models"
 	"app/observability"
 	"app/services"
@@ -69,6 +70,10 @@ func Logs(r *web.Request) *web.Response {
 	return render(r, "logs")
 }
 
+func Alerts(r *web.Request) *web.Response {
+	return render(r, "alerts")
+}
+
 func render(r *web.Request, view string) *web.Response {
 	tenant, application, environment, err := scope(r)
 	if err != nil {
@@ -100,9 +105,12 @@ func render(r *web.Request, view string) *web.Response {
 		"processes":        processViews(application),
 		"filters":          filters,
 		"monitoring_error": "",
+		"alerts":           []alertView{},
+		"rules":            []ruleView{},
+		"alerts_error":     "",
 	}
 
-	if environment.LatestRevision == nil {
+	if environment.LatestRevision == nil && view != "alerts" {
 		return inertia.Render("environments/Monitoring", props)
 	}
 
@@ -133,6 +141,48 @@ func render(r *web.Request, view string) *web.Response {
 			break
 		}
 		props["breakdown"] = breakdown
+	case "alerts":
+		if err := alerts.EnsureDefaults(r, tenant.ID); err != nil {
+			props["alerts_error"] = err.Error()
+			break
+		}
+
+		active, err := monitoring.Alerts.Active(r, tenant.Slug)
+		if err != nil {
+			props["alerts_error"] = err.Error()
+		} else {
+			visible := make([]alertView, 0, len(active))
+			for _, alert := range active {
+				if alert.App != application.Slug || alert.Environment != environment.Name {
+					continue
+				}
+				visible = append(visible, alertView{
+					Severity:    alert.Severity,
+					Title:       alert.Title,
+					Description: alert.Description,
+					Since:       alert.Since,
+				})
+			}
+			props["alerts"] = visible
+		}
+
+		stored, err := alerts.RulesFor(r, tenant, application, environment)
+		if err != nil {
+			props["alerts_error"] = err.Error()
+			break
+		}
+		rules := make([]ruleView, 0, len(stored))
+		for _, item := range stored {
+			rules = append(rules, ruleView{
+				ID:         item.ID,
+				Name:       item.Name,
+				Condition:  alerts.Condition(item),
+				Severity:   item.Severity,
+				Enabled:    item.Enabled,
+				MutedUntil: item.MutedUntil,
+			})
+		}
+		props["rules"] = rules
 	case "logs":
 		lines, err := monitoring.Logs.Query(r, logQuery(filters, namespace, start, end))
 		if err != nil {
@@ -246,6 +296,22 @@ func environmentViewFor(tenant models.Tenant, application models.Application, en
 		URL:            environment.URL,
 		LatestRevision: environment.LatestRevision,
 	}
+}
+
+type alertView struct {
+	Severity    string    `json:"severity"`
+	Title       string    `json:"title"`
+	Description string    `json:"description"`
+	Since       time.Time `json:"since"`
+}
+
+type ruleView struct {
+	ID         int64      `json:"id"`
+	Name       string     `json:"name"`
+	Condition  string     `json:"condition"`
+	Severity   string     `json:"severity"`
+	Enabled    bool       `json:"enabled"`
+	MutedUntil *time.Time `json:"muted_until"`
 }
 
 type processView struct {

@@ -105,4 +105,5 @@ type Metrics interface {
 	Overview(ctx context.Context, query MetricsQuery) (Overview, error)
 	Requests(ctx context.Context, query MetricsQuery) (RequestBreakdown, error)
 	Summaries(ctx context.Context, namespaces []string, start, end time.Time, step time.Duration) (map[string]Summary, error)
+	Validate(ctx context.Context, expr string) error
 }

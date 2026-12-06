@@ -18,6 +18,9 @@ type EnvironmentCreated struct {
 
 type EnvironmentUpdated struct {
 	EnvironmentID int64
+	// Notify sends an environment-changed platform notification. Alert and
+	// secret re-renders leave it false so they do not page the team.
+	Notify bool
 }
 
 type EnvironmentDeleted struct {

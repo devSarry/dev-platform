@@ -171,6 +171,25 @@ func (s *kubeStore) Names(ctx context.Context, key string) (map[string]time.Time
 	return names, nil
 }
 
+func (s *kubeStore) Value(ctx context.Context, key, name string) (string, bool, error) {
+	client, err := s.clientset()
+	if err != nil {
+		return "", false, err
+	}
+
+	secret, err := client.CoreV1().Secrets(s.config.Namespace).Get(ctx, key, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+
+	value, ok := secret.Data[name]
+
+	return string(value), ok, nil
+}
+
 func (s *kubeStore) clientset() (kubernetes.Interface, error) {
 	s.once.Do(func() {
 		restConfig, err := s.restConfig()

@@ -1,9 +1,9 @@
 package feature_test
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -77,7 +77,7 @@ func TestOwnerAttachesADatabaseAndTheJobStoresItsCredentials(t *testing.T) {
 		t.Errorf("secret names are %v, want DATABASE_PASSWORD", resource.SecretNames.V)
 	}
 
-	stored, ok := store.Value("payments-payments-api-dev", "DATABASE_PASSWORD")
+	stored, ok := storedValue(t, store, "payments-payments-api-dev", "DATABASE_PASSWORD")
 	if !ok || !strings.HasSuffix(stored, "-password") {
 		t.Fatalf("stored value is %q (present %v)", stored, ok)
 	}
@@ -150,7 +150,7 @@ func TestDevelopersRotateCredentialsOutsideProd(t *testing.T) {
 	})
 	client.Attempt(jobs.ProvisionResource{ResourceID: devResource.ID, Action: jobs.ResourceRotate}).AssertSucceeded()
 
-	stored, ok := store.Value("payments-payments-api-dev", "DATABASE_PASSWORD")
+	stored, ok := storedValue(t, store, "payments-payments-api-dev", "DATABASE_PASSWORD")
 	if !ok || !strings.HasSuffix(stored, "-rotated") {
 		t.Fatalf("rotated value is %q (present %v)", stored, ok)
 	}
@@ -217,7 +217,7 @@ func TestDetachingRemovesCredentialsRowAndRendersTheEnvironmentWithoutThem(t *te
 
 	client.AssertDatabaseMissing("environment_resources", db.Values{"id": resource.ID})
 	for _, name := range []string{"DATABASE_URL", "DB_PASSWORD"} {
-		if _, ok := store.Value("payments-payments-api-dev", name); ok {
+		if _, ok := storedValue(t, store, "payments-payments-api-dev", name); ok {
 			t.Errorf("secret %s should be deleted", name)
 		}
 	}
@@ -268,7 +268,7 @@ func TestFailedProvisioningMarksTheResourceFailed(t *testing.T) {
 	if resource.Error == nil || !strings.Contains(*resource.Error, "database is unavailable") {
 		t.Errorf("error is %v", resource.Error)
 	}
-	if _, ok := store.Value("payments-payments-api-dev", "DATABASE_PASSWORD"); ok {
+	if _, ok := storedValue(t, store, "payments-payments-api-dev", "DATABASE_PASSWORD"); ok {
 		t.Error("a failed provision must not store credentials")
 	}
 }
@@ -411,10 +411,6 @@ func onlyResource(t *testing.T, client *laraveltest.Client, environmentID int64)
 	return resource
 }
 
-func itoa(id int64) string {
-	return strconv.FormatInt(id, 10)
-}
-
 func TestEnvironmentsWithAttachedResourcesCannotBeDeleted(t *testing.T) {
 	client := tests.New(t)
 	tenant, _, environment := resourceFixture(t, client)
@@ -437,4 +433,15 @@ func TestEnvironmentsWithAttachedResourcesCannotBeDeleted(t *testing.T) {
 		Delete(path).
 		AssertRedirect("/tenants/payments/apps/payments-api")
 	client.AssertModelMissing(&environment)
+}
+
+func storedValue(t *testing.T, store *secrets.Fake, key, name string) (string, bool) {
+	t.Helper()
+
+	value, ok, err := store.Value(context.Background(), key, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return value, ok
 }

@@ -12,10 +12,12 @@ type MetricsFake struct {
 	Breakdown      RequestBreakdown
 	SummariesValue map[string]Summary
 	Err            error
+	ValidateErr    error
 
 	mutex          sync.Mutex
 	queries        []MetricsQuery
 	summaryQueries []SummaryQuery
+	validated      []string
 }
 
 // SummaryQuery records one batched Summaries lookup.
@@ -70,6 +72,23 @@ func (f *MetricsFake) Summaries(ctx context.Context, namespaces []string, start,
 	}
 
 	return summaries, nil
+}
+
+// Validate records an expression and reports the configured validation error.
+func (f *MetricsFake) Validate(ctx context.Context, expr string) error {
+	f.mutex.Lock()
+	f.validated = append(f.validated, expr)
+	f.mutex.Unlock()
+
+	return f.ValidateErr
+}
+
+// Validated returns the expressions the fake has validated.
+func (f *MetricsFake) Validated() []string {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
+	return append([]string(nil), f.validated...)
 }
 
 // Queries returns the environment queries the fake has answered.

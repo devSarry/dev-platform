@@ -40,7 +40,7 @@ func (g *GitOps) SyncTenantCommit(ctx context.Context, tenantID int64, reason, m
 	if err != nil {
 		return Result{}, err
 	}
-	input, err := actions.RenderInput(ctx, tenant)
+	input, err := actions.RenderInput(ctx, tenant, g.alerts)
 	if err != nil {
 		return Result{}, err
 	}

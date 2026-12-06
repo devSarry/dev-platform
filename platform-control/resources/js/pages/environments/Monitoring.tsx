@@ -1,5 +1,6 @@
 import { Link, router, usePoll } from '@inertiajs/react';
 import { cx } from '../../components/ui/cx';
+import { AlertsView } from '../../components/monitoring/AlertsView';
 import { LogsView } from '../../components/monitoring/LogsView';
 import { MetricsView } from '../../components/monitoring/MetricsView';
 import { MonitoringEmptyState } from '../../components/monitoring/MonitoringEmptyState';
@@ -9,6 +10,8 @@ import { RequestsView } from '../../components/monitoring/RequestsView';
 import AppLayout from '../../layouts/AppLayout';
 
 import type {
+    ActiveAlert,
+    AlertRuleSummary,
     ApplicationRef,
     LogLine,
     MonitoringEnvironment,
@@ -20,7 +23,7 @@ import type {
     TenantRef,
 } from '../../types';
 
-type View = 'overview' | 'requests' | 'metrics' | 'logs';
+type View = 'overview' | 'requests' | 'metrics' | 'logs' | 'alerts';
 
 interface Props {
     tenant: TenantRef;
@@ -36,6 +39,9 @@ interface Props {
     overview?: MonitoringOverview;
     breakdown?: RequestBreakdown;
     logs?: LogLine[];
+    alerts?: ActiveAlert[];
+    rules?: AlertRuleSummary[];
+    alerts_error?: string;
 }
 
 const views: { view: View; label: string; path: string }[] = [
@@ -43,6 +49,7 @@ const views: { view: View; label: string; path: string }[] = [
     { view: 'requests', label: 'Requests', path: '/requests' },
     { view: 'metrics', label: 'Metrics', path: '/metrics' },
     { view: 'logs', label: 'Logs', path: '/logs' },
+    { view: 'alerts', label: 'Alerts', path: '/alerts' },
 ];
 
 export default function Monitoring({
@@ -59,6 +66,9 @@ export default function Monitoring({
     overview,
     breakdown,
     logs = [],
+    alerts = [],
+    rules = [],
+    alerts_error = '',
 }: Props) {
     const base = `/tenants/${tenant.slug}/apps/${application.slug}/envs/${environment.name}/monitoring`;
     const polled = view === 'overview' || view === 'metrics' ? ['overview'] : ['breakdown'];
@@ -111,7 +121,7 @@ export default function Monitoring({
                         </div>
                     )}
 
-                    {!has_data ? (
+                    {!has_data && view !== 'alerts' ? (
                         <MonitoringEmptyState />
                     ) : (
                         <>
@@ -148,6 +158,17 @@ export default function Monitoring({
                                     filters={filters}
                                     range={range}
                                     span={range.value}
+                                />
+                            )}
+
+                            {view === 'alerts' && (
+                                <AlertsView
+                                    alerts={alerts}
+                                    rules={rules}
+                                    error={alerts_error}
+                                    tenant={tenant}
+                                    applicationSlug={application.slug}
+                                    environment={environment.name}
                                 />
                             )}
                         </>

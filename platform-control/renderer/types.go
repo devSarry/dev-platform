@@ -82,6 +82,16 @@ type Environment struct {
 	// SecretsGeneration rolls workloads and forces ESO to resync when secret
 	// values change. It does not wait for the next deployment.
 	SecretsGeneration int `json:"secretsGeneration,omitempty"`
+	// InfraExtras are backend-specific manifests (for example alert rules)
+	// written into the environment's infra directory and listed by its
+	// Kustomization. Renderer itself stays unaware of their kinds.
+	InfraExtras []InfraExtra `json:"infraExtras,omitempty"`
+}
+
+// InfraExtra is one extra infra-overlay file. Name must be a plain file name.
+type InfraExtra struct {
+	Name    string `json:"name"`
+	Content []byte `json:"-"`
 }
 
 // Image pins a container image by digest.
@@ -94,6 +104,9 @@ type Image struct {
 type Tenant struct {
 	Name string      `json:"name"`
 	Apps []TenantApp `json:"apps"`
+	// ExtraFiles are backend-specific repository files outside the per-app
+	// layout, keyed by repository-relative path.
+	ExtraFiles Files `json:"extraFiles,omitempty"`
 }
 
 // TenantApp pairs an application's settings with its environments.

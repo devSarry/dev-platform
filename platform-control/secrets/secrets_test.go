@@ -30,17 +30,17 @@ func TestFakeStorePutsMergesNamesAndDeletes(t *testing.T) {
 	if _, ok := names["STRIPE_KEY"]; !ok {
 		t.Error("STRIPE_KEY is missing")
 	}
-	if got, _ := store.Value("payments-api-dev", "STRIPE_KEY"); got != "sk_two" {
+	if got, _ := store.SeedValue("payments-api-dev", "STRIPE_KEY"); got != "sk_two" {
 		t.Errorf("value is %q, want sk_two", got)
 	}
 
 	if err := store.Delete(ctx, "payments-api-dev", "STRIPE_KEY"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := store.Value("payments-api-dev", "STRIPE_KEY"); ok {
+	if _, ok := store.SeedValue("payments-api-dev", "STRIPE_KEY"); ok {
 		t.Error("STRIPE_KEY should be deleted")
 	}
-	if _, ok := store.Value("payments-api-dev", "OTHER"); !ok {
+	if _, ok := store.SeedValue("payments-api-dev", "OTHER"); !ok {
 		t.Error("OTHER should remain")
 	}
 }

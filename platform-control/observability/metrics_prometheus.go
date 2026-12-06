@@ -34,8 +34,13 @@ import (
 // The kubelet/cAdvisor and kube-state-metrics series keep the standard
 // namespace/deployment/pod/container labels.
 const (
-	requestCountMetric   = "http_server_request_duration_seconds_count"
-	requestLatencyMetric = "http_server_request_duration_seconds_bucket"
+	RequestCountMetric   = "http_server_request_duration_seconds_count"
+	RequestLatencyMetric = "http_server_request_duration_seconds_bucket"
+)
+
+const (
+	requestCountMetric   = RequestCountMetric
+	requestLatencyMetric = RequestLatencyMetric
 )
 
 // statusClasses are the response code buckets the Requests view displays.
@@ -206,6 +211,18 @@ func (p *prometheusMetrics) Summaries(ctx context.Context, namespaces []string, 
 	}
 
 	return summaries, nil
+}
+
+// Validate checks that expr is a PromQL expression the server can parse. It
+// runs the expression as an instant query without using the result.
+func (p *prometheusMetrics) Validate(ctx context.Context, expr string) error {
+	if strings.TrimSpace(expr) == "" {
+		return fmt.Errorf("observability: the PromQL expression is empty")
+	}
+
+	_, err := p.get(ctx, "/api/v1/query", expr)
+
+	return err
 }
 
 func (p *prometheusMetrics) totals(ctx context.Context, query MetricsQuery) (Totals, error) {

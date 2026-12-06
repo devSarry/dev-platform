@@ -187,6 +187,11 @@ export default function AppLayout({ children, title }: Props) {
                         {flash.status}
                     </div>
                 )}
+                {typeof flash.error === 'string' && flash.error !== '' && (
+                    <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-[13px] text-red-700">
+                        {flash.error}
+                    </div>
+                )}
                 {title && <span className="sr-only">{title}</span>}
                 {children}
             </main>

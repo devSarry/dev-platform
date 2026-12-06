@@ -258,7 +258,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := event.Dispatch(r, events.EnvironmentUpdated{EnvironmentID: environment.ID}); err != nil {
+	if err := event.Dispatch(r, events.EnvironmentUpdated{EnvironmentID: environment.ID, Notify: true}); err != nil {
 		return web.Fail(err)
 	}
 
