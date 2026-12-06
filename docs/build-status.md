@@ -14,10 +14,10 @@ Watch an agent live in a second terminal: `opencode -s <session-id>` (or from th
 | B2 | Identity port, dev sign-in, portal shell | 3 | `ses_db773ca53ffeJTLfrUpnQi1BQn` | done | tests re-run; live server: login → dashboard → tenant, 404 | `2813616` |
 | — | Unify app settings on `renderer.AppSettings` | 2/3 | orchestrator | done | tests re-run, reseeded | `f9295a7` |
 | C | .NET 10 AOT + Django sample apps, image build script | 1 | `ses_db786f594ffe0QUgONlb2mTDXB` | done | images in registry, digests verified | `45f2d96` |
-| D | Portal CRUD: tenants, apps, settings, environments, manifest preview | 3 | `ses_db7657eb4ffelJLqf90KKrNoGa` | running | | |
+| D | Laravel Cloud-style portal + tenant/app/settings/env CRUD, manifest preview, members, audit | 3 | `ses_db7657eb4ffelJLqf90KKrNoGa` | done | tests + lint re-run, screenshot compared to reference, no hard-coded local values outside config | `f3cd977` |
 | E | GitOps writer: Forgejo deploy repos, platform-tenants wiring, sync jobs | 3 | `ses_db76503a1ffe6C02q3ZIvgdZY4` | running | | |
 | F | Deployments (manual deploy by digest) + Flux/Knative status collector | 3/5 | — | planned | | |
-| G | Keycloak OIDC sign-in | 3 | — | planned | | |
+| G | OIDC sign-in adapter (Keycloak locally, Entra-ready) | 3 | `ses_db74a6575ffe5zV47IC1G1VZ8D` | running | | |
 | H | Local end-to-end script + feature checklist | 3 | — | planned | | |
 
 ## Defaults assumed (flag for review)
