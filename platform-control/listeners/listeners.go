@@ -2,4 +2,11 @@ package listeners
 
 import laravel "go.laravel.com"
 
-var All = []laravel.Listener{}
+var All = []laravel.Listener{
+	laravel.Listen(SyncTenantOnTenantCreated),
+	laravel.Listen(SyncTenantOnApplicationCreated),
+	laravel.Listen(SyncTenantOnApplicationSettingsUpdated),
+	laravel.Listen(SyncTenantOnEnvironmentCreated),
+	laravel.Listen(SyncTenantOnEnvironmentUpdated),
+	laravel.Listen(SyncTenantOnEnvironmentDeleted),
+}

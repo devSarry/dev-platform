@@ -23,6 +23,7 @@ for ks in \
   infra-knative-eventing \
   infra-eso \
   infra-eso-store \
+  platform-tenants \
   tenant-sandbox \
   sandbox-echo-dev; do
   echo "  waiting for kustomization/${ks}..."
