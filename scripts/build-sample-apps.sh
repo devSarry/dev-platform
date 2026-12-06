@@ -5,8 +5,13 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REGISTRY="localhost:5001"
 REGISTRY_ADDR="127.0.0.1:5001"
 
-TAG="$(git -C "$ROOT_DIR" rev-parse --short HEAD 2>/dev/null || true)"
+TAG="${TAG:-$(git -C "$ROOT_DIR" rev-parse --short HEAD 2>/dev/null || true)}"
 TAG="${TAG:-dev}"
+
+APPS=("$@")
+if [[ ${#APPS[@]} -eq 0 ]]; then
+  APPS=(payments-api hello-django)
+fi
 
 declare -A DIGESTS=()
 
@@ -46,11 +51,12 @@ build_and_push() {
 
 curl -fsS "http://${REGISTRY_ADDR}/v2/" >/dev/null
 
-build_and_push payments-api payments-api
-build_and_push hello-django hello-django
+for app in "${APPS[@]}"; do
+  build_and_push "$app" "$app"
+done
 
 echo
 echo "sample-images:"
-for name in payments-api hello-django; do
+for name in "${APPS[@]}"; do
   printf '%s=%s/sample/%s@%s\n' "$name" "$REGISTRY" "$name" "${DIGESTS[$name]}"
 done

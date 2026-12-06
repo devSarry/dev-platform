@@ -29,3 +29,10 @@ type EnvironmentDeleted struct {
 type DeploymentCreated struct {
 	DeploymentID int64
 }
+
+// ResourceRequested asks the queue to provision, rotate or detach a managed
+// environment resource.
+type ResourceRequested struct {
+	ResourceID int64
+	Action     string
+}

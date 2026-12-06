@@ -14,6 +14,7 @@ import (
 	"app/handlers/deployments"
 	"app/handlers/environments"
 	"app/handlers/envmonitoring"
+	"app/handlers/envresources"
 	"app/handlers/envsecrets"
 	"app/handlers/envstatus"
 	"app/handlers/envvariables"
@@ -68,6 +69,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/secrets", envsecrets.Store)
 		route.Put("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/secrets/{secret}", envsecrets.Update)
 		route.Delete("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/secrets/{secret}", envsecrets.Destroy)
+		route.Post("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/resources", envresources.Store)
+		route.Put("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/resources/{resource}", envresources.Update)
+		route.Delete("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/resources/{resource}", envresources.Destroy)
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/deployments", environments.SettingsDeployments)
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/network", environments.SettingsNetwork)
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/preview-environments", environments.SettingsPreview)

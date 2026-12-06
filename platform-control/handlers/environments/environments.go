@@ -15,6 +15,7 @@ import (
 
 	"app/events"
 	deploymentdata "app/handlers/deployments"
+	"app/handlers/envresources"
 	"app/models"
 	"app/renderer"
 	"app/services"
@@ -141,6 +142,14 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	resources, err := model.Query[models.EnvironmentResource]().
+		WhereEq("environment_id", environment.ID).
+		OrderBy("kind").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("environments/Show", inertia.Props{
 		"tenant":            newTenantView(tenant),
 		"application":       newApplicationView(application),
@@ -149,10 +158,12 @@ func Show(r *web.Request) *web.Response {
 		"deployments":       deploymentdata.Views(application, deployments),
 		"settings_changed":  settingsChanged,
 		"secret_statuses":   secretStatuses,
+		"resources":         envresources.Views(resources),
 		"image_placeholder": deploymentdata.Placeholder(application, services.From(r).Platform),
 		"can": map[string]bool{
-			"manage": models.CurrentUser(r).CanManageEnvironments(tenant),
-			"deploy": models.CurrentUser(r).CanDeployTo(tenant, environment),
+			"manage":           models.CurrentUser(r).CanManageEnvironments(tenant),
+			"deploy":           models.CurrentUser(r).CanDeployTo(tenant, environment),
+			"rotate_resources": models.CurrentUser(r).CanManageSecrets(tenant, environment),
 		},
 	})
 }
@@ -263,6 +274,14 @@ func Destroy(r *web.Request) *web.Response {
 
 	if err := auth.Authorize(r, models.ManageEnvironments(tenant)); err != nil {
 		return web.Fail(err)
+	}
+
+	attached, err := model.Query[models.EnvironmentResource]().WhereEq("environment_id", environment.ID).Count(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if attached > 0 {
+		return web.Invalid("environment", "Detach this environment's resources first, so their data and credentials are removed.")
 	}
 
 	if names := application.Settings.V.Env.Secrets; len(names) > 0 {
@@ -394,7 +413,6 @@ type processView struct {
 type settingsView struct {
 	Processes []processView `json:"processes"`
 	Secrets   []string      `json:"secrets"`
-	Database  string        `json:"database"`
 }
 
 func newSettingsView(application models.Application) settingsView {
@@ -427,7 +445,7 @@ func newSettingsView(application models.Application) settingsView {
 	secrets := append([]string(nil), settings.Env.Secrets...)
 	sort.Strings(secrets)
 
-	return settingsView{Processes: processes, Secrets: secrets, Database: settings.Resources.Database}
+	return settingsView{Processes: processes, Secrets: secrets}
 }
 
 func triggerParts(trigger *renderer.Trigger) (string, string) {

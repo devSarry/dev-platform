@@ -58,6 +58,23 @@ func RenderInput(ctx context.Context, tenant models.Tenant) (renderer.Tenant, er
 				ScaleToZero:       environment.ScaleToZero,
 				SecretsGeneration: environment.SecretsGeneration,
 			}
+			resources, err := model.Query[models.EnvironmentResource]().
+				WhereEq("environment_id", environment.ID).
+				WhereEq("status", string(models.ResourceReady)).
+				OrderBy("kind").
+				Get(ctx)
+			if err != nil {
+				return renderer.Tenant{}, err
+			}
+			for _, resource := range resources {
+				if item.ResourceEnv == nil {
+					item.ResourceEnv = map[string]string{}
+				}
+				for name, value := range resource.Env.V {
+					item.ResourceEnv[name] = value
+				}
+				item.ResourceSecrets = append(item.ResourceSecrets, resource.SecretNames.V...)
+			}
 			if deployment != nil {
 				item.Image = &renderer.Image{
 					Repository: deployment.ImageRepository,

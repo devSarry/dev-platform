@@ -33,8 +33,17 @@ func projectAnnotations(project string) map[string]string {
 	return map[string]string{"cnrm.cloud.google.com/project-id": project}
 }
 
-// manifestPath is the platform-owned location for an environment's resource
+// ManifestPath is the platform-owned location for an environment's resource
 // manifests, which tenants cannot edit.
+func ManifestPath(request Request, kind Kind) string {
+	namespace, err := request.namespace()
+	if err != nil {
+		return ""
+	}
+
+	return manifestPath(request, namespace, kind)
+}
+
 func manifestPath(request Request, namespace string, kind Kind) string {
 	return "tenants/" + request.Tenant + "/resources/" + namespace + "/" + string(kind) + ".yaml"
 }

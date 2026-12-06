@@ -18,7 +18,7 @@ import (
 var update = flag.Bool("update", false, "update golden files")
 
 func TestGolden(t *testing.T) {
-	for _, name := range []string{"payments", "sandbox"} {
+	for _, name := range []string{"payments", "sandbox", "resources"} {
 		t.Run(name, func(t *testing.T) {
 			tenant := loadTenant(t, name)
 			files := renderFixture(t, tenant)

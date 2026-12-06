@@ -21,6 +21,7 @@ export function statusTone(status: string): StatusTone {
         case 'pending':
         case 'provisioning':
         case 'running':
+        case 'detaching':
             return 'warning';
         default:
             return 'neutral';

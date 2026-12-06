@@ -95,7 +95,15 @@ func (g *GitOps) SyncPlatformTenants(ctx context.Context, reason string) (Result
 		if err != nil {
 			return err
 		}
-		if err := removeStaleGenerated(workspace, existing, files); err != nil {
+		// Resource manifests live beside the wiring but are owned by the
+		// provisioner job, so only prune the wiring this sync generates.
+		wiring := make([]string, 0, len(existing))
+		for _, path := range existing {
+			if strings.HasPrefix(path, "clusters/") {
+				wiring = append(wiring, path)
+			}
+		}
+		if err := removeStaleGenerated(workspace, wiring, files); err != nil {
 			return err
 		}
 		for _, path := range files.Paths() {

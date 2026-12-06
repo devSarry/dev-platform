@@ -20,6 +20,9 @@ type Call struct {
 type Fake struct {
 	Kind Kind
 	Err  error
+	// Manifests is returned with every successful provision, so tests can
+	// exercise the platform-owned manifest path.
+	Manifests renderer.Files
 
 	mu    sync.Mutex
 	calls []Call
@@ -107,7 +110,7 @@ func (f *Fake) credentials(namespace, generation string) Provisioned {
 		Secrets: map[string]string{
 			strings.ToUpper(string(f.Kind)) + "_PASSWORD": namespace + "-" + generation,
 		},
-		Manifests: renderer.Files{},
+		Manifests: f.Manifests,
 		Summary:   map[string]string{"Fake": "true", "Namespace": namespace},
 	}
 }

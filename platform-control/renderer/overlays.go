@@ -238,6 +238,9 @@ func configObjects(tenant string, settings AppSettings, environment Environment)
 	for key, value := range environment.Env {
 		data[key] = value
 	}
+	for key, value := range environment.ResourceEnv {
+		data[key] = value
+	}
 	data["PLATFORM_TENANT"] = tenant
 	data["PLATFORM_APP"] = settings.Name
 	data["PLATFORM_ENV"] = environment.Name
@@ -252,7 +255,7 @@ func configObjects(tenant string, settings AppSettings, environment Environment)
 		Data: data,
 	}}
 
-	secrets := sortedStrings(settings.Env.Secrets)
+	secrets := sortedStrings(append(append([]string(nil), settings.Env.Secrets...), environment.ResourceSecrets...))
 	if len(secrets) > 0 {
 		entries := make([]externalSecretData, 0, len(secrets))
 		for _, secret := range secrets {
