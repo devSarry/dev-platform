@@ -21,12 +21,31 @@ Watch an agent live in a second terminal: `opencode -s <session-id>` (or from th
 | — | Platform admins view every tenant (gap found by H) | 3 | orchestrator | done | new test + suite green | `364cc91` |
 | G | OIDC sign-in adapter (Keycloak locally, Entra-ready) | 3 | `ses_db74a6575ffe5zV47IC1G1VZ8D` | done | tests re-run; code reviewed (PKCE, JWKS, nonce/state constant-time); agent did a real Keycloak login as alice | `5f651de` |
 | H | `make local-e2e` script + `docs/local-demo.md` feature checklist | 3 | `ses_db695ff46ffe5E05Qmnlf6hix4` | done | orchestrator ran e2e 3×: all steps pass except scale-to-zero for brand-new namespaces (real bug, see I) | `8eaaac2` |
-| I | Investigate: apps in new namespaces never scale to zero (autoscaler→activator probe times out) | 1/3 | `ses_db66474d3ffe74B5JRMLCzojSt` | running | | |
+| I | Fix: apps in new namespaces never scaled to zero — kube-proxy iptables-nft 48 KiB batch limit; switched to nftables | 1/3 | `ses_db66474d3ffe74B5JRMLCzojSt` | done | orchestrator confirmed nftables + no sync failures; removed the agent's fragile kube-proxy DaemonSet copy; `make local-e2e` 9/9 (cold start 957ms) | `6cc9ace` |
+
+## Phase 3 summary (local) — stopped here for review
+
+**Built:** Postgres platform model; identity port (static dev identities + OIDC/Keycloak, Entra-ready); group-based authorization; Laravel Cloud-style portal (tenants, apps, settings, environments, manifests, members, audit, deployments); renderer (Phase 2) producing infra → predeploy → app Flux chains; GitOps writer to per-tenant deploy repos + platform-owned `platform-tenants` wiring; manual deploy by image digest; Flux/Knative status collector; ports for Git host, image registry, cluster status, identity, RBAC subjects.
+
+**Demo:** `make dev`, then follow `docs/local-demo.md` (18 manual test cases) or run `make local-e2e` (9 automated steps).
+
+**Measured (local kind on Podman):**
+- First request after scale to zero through the gateway: .NET AOT 680–735 ms, Django 907–1032 ms (target < 3 s).
+- Container start alone: .NET ~200 ms, Django ~600 ms.
+- Create env → infra Ready: about 1 min (Flux 1 m interval); deploy → live: about 65 s; delete env → namespace pruned: 35 s–3 min.
+
+**Acceptance (Phase 3):** a developer creates an app and a working dev environment entirely in the portal with no files in the app repo ✓; a user outside the tenant's groups is refused ✓ (both covered by `make local-e2e`).
+
+**Not done yet / open:**
+- Phase 0B (GCP sandbox: Terraform, GKE, WIF, Config Connector), Phase 1 items: Pub/Sub → Eventing bridge choice, PingSource/JobSink/worker demos, headroom pods, Knative-on-GKE-Gateway conformance.
+- Phases 4–9 (resources/secrets API, CI-gated + auto triggers and promotion, alerts/notifications, previews, governance).
+- Open questions still blocking later phases: Git host (Phase 2+ production adapter), who builds images (Phase 5), Saviynt integration model, prod region/residency, preview data.
 
 ## Defaults assumed (flag for review)
 
 - Control plane language: Go (Laravel for Go), as already scaffolded in the repo.
 - Local Git host: Forgejo (Gitea-compatible API). The production Git host is still an open question.
 - Portal UI follows the Laravel Cloud dashboard look: top bar with tenant / app · env switchers, tab bar, environment canvas with grouped resource cards and status dots, "Latest deployments" list.
-- Platform admin group `plat-platform-admin` may create tenants (locally: dev-alice).
+- Platform admin group `plat-platform-admin` may create tenants and view every tenant read-only (locally: dev-alice). Creating a tenant does not grant the creator a role (Saviynt governs membership).
+- Local kube-proxy runs in nftables mode (iptables-nft breaks at ~48 KiB of Knative Services).
 - Pub/Sub → Eventing bridge: renderer emits Triggers filtered on the Pub/Sub event type; ingestion choice is still to be measured in Phase 1.
