@@ -18,7 +18,7 @@
   - **Local (`kind`):** **Envoy Gateway** implementing the exact same Gateway API (`Gateway`, `HTTPRoute`) so Knative `net-gateway-api` manifests stay identical across local and GKE.
 - **GitOps:** Flux + Flux Operator (`FluxInstance`, `ResourceSet`, `ResourceSetInputProvider`). Plain YAML + Kustomize (`base/`, `envs/<env>/`, human-owned `components/overrides/`).
 - **Secrets:** GCP Secret Manager + External Secrets Operator (`ExternalSecret` only in Git). Locally backed by an ESO Kubernetes `ClusterSecretStore`.
-- **GCP Resources:** Declarative Config Connector manifests in `infra/`.
+- **GCP Resources:** ~~Config Connector only~~. Under review: everything must also exist as **Terraform** for the escape hatch (see "Guiding principle: always an escape hatch").
 - **Identity:** Entra ID + Saviynt (Workforce Identity Federation on GCP); Identity Port with static `local-dev/dev-identities.yaml` and optional local Keycloak OIDC (`compose.yaml` profile `oidc`).
 - **Local Container Runtime:** Rootless **Podman** + **`podman-compose`** (`compose.yaml`) + **`kind`** (`KIND_EXPERIMENTAL_PROVIDER=podman`).
 
@@ -66,6 +66,20 @@ Rules: keep ports minimal and phase-driven, with domain verbs rather than vendor
 - **Phase 7 — Preview Environments:** Flux Operator `ResourceSet` + `ResourceSetInputProvider` on labelled PRs, preview URL comments, DB cleanup on close/TTL.
 - **Phase 8 — Portal Polish & Observability:** Full developer UX, plain-language Flux/Knative/Gateway status, logs & metrics views.
 - **Phase 9 — Governance & Prod Hardening:** Saviynt access reports, drift checks, billing budgets/metering, dedicated prod cluster.
+
+## Guiding principle: always an escape hatch (product owner, Dec 6)
+
+The organisation must be able to stop using the platform at any time and keep running everything it created, from well-structured code it owns. The platform is a convenience layer over standard infrastructure-as-code, never the only record of what exists.
+
+- **Kubernetes resources:** already plain YAML + Kustomize in each tenant's `<tenant>-deploy` repo (base, envs, human-owned overrides, Flux Kustomizations). Without the platform, a team keeps the repo and Flux, or runs `kustomize build | kubectl apply`. Keep it that way: no platform-only CRDs or controllers are required to run a workload. Each deploy repo should get a generated `README` explaining the layout and how to run it standalone.
+- **Cloud infrastructure: Terraform.** Everything the platform creates must also exist as Terraform the organisation can take over: databases and users, caches, buckets and IAM, Secret Manager secret *containers* (never values), service accounts and Workload Identity bindings, alert policies and notification channels, DNS and certificates, and tenant folders, projects and IAM. This **supersedes the earlier "Config Connector only" decision** for GCP resources. Whether Config Connector stays as the in-cluster applier, or Terraform becomes the source of truth (applied by a platform runner, e.g. Flux's Terraform controller, or a CI pipeline in the platform repo), is decided once the product owner shares the Terraform examples and conventions.
+- **Code shape:** Terraform lives in Git, one root module per tenant (plus per environment where it helps), using the org's own modules and conventions. It is readable, `terraform plan` clean, with state in a GCS backend per tenant, and nothing hidden in platform-only state. The platform renders it deterministically (golden-file tested, like the renderer) and never hand-edits it after a human change. Human-owned override files are preserved, like `components/overrides/` in the deploy repos.
+- **Ports:** the `provisioning` and `alerts` adapters already return "manifests to commit" (`Provisioned.Manifests`, `alerts.Backend.Render`). These become Terraform renderers (`google_sql_database`, `google_sql_user`, `google_redis_instance`, `google_storage_bucket` + `google_storage_bucket_iam_member`, `google_secret_manager_secret`, `google_monitoring_alert_policy`, `google_monitoring_notification_channel`, …) alongside or instead of the Config Connector renderers.
+- **Local stand-ins should follow the same rule** where practical. The local adapters today act imperatively on Compose Postgres/Valkey/fake-gcs and write secret values into Kubernetes Secrets. Target: render equivalent Terraform for local too (e.g. the `postgresql` provider for roles and databases), so the escape hatch is exercised in local development and CI, not only on GCP.
+- **Secret values** stay outside both Git and Terraform state: Terraform declares the secret, and values are written to Secret Manager out of band. The platform must document how to rotate them without the platform.
+- **Platform data export:** the control-plane DB (tenants, apps, settings, environments, deployments, alert rules) must be exportable. The optional `platform.yaml` export per app plus the rendered repos together must be enough to rebuild without the platform.
+
+Open question (blocks the Terraform renderers): **Terraform conventions**. Which module sources and versions, how state is laid out, who runs `apply` (CI in the platform repo, a Terraform controller, or Atlantis-style PR automation), and whether the per-tenant Terraform lives in the tenant's deploy repo or a separate platform-owned repo. The product owner will share example code.
 
 ## Decisions added Dec 6 (product owner)
 

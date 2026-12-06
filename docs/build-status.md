@@ -46,6 +46,8 @@ Each wave-1+ agent works in its own git worktree (`~/.local/share/opencode/workt
 
 Waves 1–3 merged. Product-owner walkthrough: **`docs/test-report.md`** (screenshots in `docs/test-report/`). Verified on merged main: `go test ./...` all packages, `make local-e2e` 9/9, `local-smoke.sh` pass, orchestrator review run 26/26 (deploy + DB/cache attach + command + compute preset + health rules + all pages). Paused for feedback before E1/O1/O2.
 
+**New guiding principle (Dec 6): escape hatch.** All infra the platform creates must exist as Terraform (GCP) and plain Kubernetes YAML the org can take over. See docs/plan.md. This affects the provisioning/alerts renderers (Config Connector → Terraform) and the local adapters. Waiting for the product owner's Terraform examples before delegating.
+
 ## Phase 3 summary (local) — stopped here for review
 
 **Built:** Postgres platform model; identity port (static dev identities + OIDC/Keycloak, Entra-ready); group-based authorization; Laravel Cloud-style portal (tenants, apps, settings, environments, manifests, members, audit, deployments); renderer (Phase 2) producing infra → predeploy → app Flux chains; GitOps writer to per-tenant deploy repos + platform-owned `platform-tenants` wiring; manual deploy by image digest; Flux/Knative status collector; ports for Git host, image registry, cluster status, identity, RBAC subjects.
