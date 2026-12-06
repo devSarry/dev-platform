@@ -31,10 +31,10 @@ Every external system sits behind a small Go interface (port). Business logic de
 | `identity.Provider` | Sign-in, principal with logical groups | Static `dev-identities.yaml`, Keycloak OIDC | Entra ID OIDC (+ Graph for group overage) | `IDENTITY_PROVIDER` |
 | `identity` group map | External group ID → logical group name | One-to-one (`group_mappings`, provider static/keycloak) | Entra group object IDs | data, per provider |
 | `renderer.SubjectFormatter` | RBAC/IAM subjects for groups | `LocalSubjects` (plain group names) | `WorkforceSubjects(pool)` (WIF principals) | `RBAC_SUBJECTS` |
-| `gitops.Host` | Create repos, cluster clone URLs, later PRs/comments/commit statuses/webhooks | Forgejo API | GitHub / Azure DevOps / GitLab (open question) | `GIT_PROVIDER` |
+| `gitops.Host` | Create repos, cluster clone URLs, later PRs/comments/commit statuses/webhooks | Forgejo API | **GitHub** (decided Dec 7) | `GIT_PROVIDER` |
 | `gitops` repo writer | Clone, commit, push rendered files | git CLI over HTTP | same (host-agnostic) | — |
-| `secrets.Store` | Set, rotate and delete secret values (names only in Git) | Kubernetes Secrets in `platform-secret-store` (ESO Kubernetes provider) | GCP Secret Manager | `SECRETS_PROVIDER` |
-| `resources.DatabaseProvisioner` | Create database and user per environment, credentials into `secrets.Store` | Shared local Postgres (`shared_nonprod`) | Cloud SQL via Config Connector YAML in the platform repo | `DATABASE_PROVISIONER` |
+| `secrets.Store` | Set, rotate and delete secret values (names only in Git) | Kubernetes Secrets in `platform-secret-store` (ESO Kubernetes provider) | GCP Secret Manager: one secret per name, each set/rotate adds a **version**; secret containers declared in Terraform. Workloads reload via stakater/Reloader. | `SECRETS_PROVIDER` |
+| `resources.DatabaseProvisioner` | Create database and user per environment, credentials into `secrets.Store` | Shared local Postgres (`shared_nonprod`), password auth | Cloud SQL via **Terraform**: shared instance by default, optional dedicated instance per app; **IAM database auth via the Cloud SQL Auth Proxy** (no passwords) | `DATABASE_PROVISIONER` |
 | `cluster.StatusReader` | Read Flux Kustomization, Knative Service and Job status | kubeconfig context `kind-dev-platform` | GKE (Workload Identity / in-cluster) | `CLUSTER_KUBECONTEXT` / in-cluster |
 | `images.Registry` | Resolve tag → digest, list images | Local OCI registry `localhost:5001` | Artifact Registry | `IMAGE_REGISTRY` |
 | `notify.Channel` | Email and chat notifications | Mailpit SMTP, webhook catcher | Team email lists, Slack/Teams webhooks | per-tenant channel config |
@@ -44,6 +44,7 @@ Every external system sits behind a small Go interface (port). Business logic de
 | `resources.EmailProvider` | SMTP settings per environment | Mailpit (`smtp://mailpit:1025`) | Organisation SMTP relay (provider still to be chosen) | `EMAIL_PROVIDER` |
 | `observability.Logs` | Tail and search application logs per environment and process | Kubernetes pod logs (client-go, read-only) | Cloud Logging | `LOGS_PROVIDER` |
 | `observability.Metrics` | Requests, latency, errors, CPU, memory, instance count | Prometheus (PromQL) scraping Knative queue-proxy, Envoy Gateway and cAdvisor | Google Managed Prometheus (same PromQL) / Cloud Monitoring | `METRICS_PROVIDER`, `METRICS_URL` |
+| `billing.Reader` | Itemized cost per tenant/app/env resource for the Usage tab | Stub / estimate from compute presets | Cloud Billing export (BigQuery) + GKE cost allocation, CUD-adjusted | `BILLING_PROVIDER` |
 | `edge.Network` | Edge cache purge; firewall and response rules beyond Gateway API | No-op purge; Envoy Gateway `SecurityPolicy` / `BackendTrafficPolicy` | Cloud CDN invalidation, Cloud Armor via `GCPBackendPolicy` | `EDGE_PROVIDER` |
 | `gitops.Host` source side | List accounts and repos, read files for framework detection, create a repo from a template | Forgejo API | GitHub / Azure DevOps / GitLab | `GIT_PROVIDER` |
 | `alerts.Backend` | Render alert rules and notification routing into Git; read active alerts | Prometheus Operator `PrometheusRule` + `AlertmanagerConfig` (Alertmanager in-cluster), with Slack webhook URLs and SMTP credentials as ESO-synced Secrets. Active alerts come from the Alertmanager API. | Cloud Monitoring alert policies with PromQL conditions + notification channels (Slack, email) via Config Connector. Active alerts come from the Cloud Monitoring incidents API. | `ALERTS_BACKEND` |
@@ -81,6 +82,27 @@ The organisation must be able to stop using the platform at any time and keep ru
 
 Open question (blocks the Terraform renderers): **Terraform conventions**. Which module sources and versions, how state is laid out, who runs `apply` (CI in the platform repo, a Terraform controller, or Atlantis-style PR automation), and whether the per-tenant Terraform lives in the tenant's deploy repo or a separate platform-owned repo. The product owner will share example code.
 
+## Product-owner feedback on the test report (Dec 7)
+
+Answers recorded in `docs/test-report.md` §13–14. They change these parts of the plan:
+
+| Topic | Decision | Impact on the backlog |
+| --- | --- | --- |
+| **Git host** | **GitHub** is the target. | Next `gitops.Host` adapter: GitHub (repos, PRs, commit statuses, webhooks). Flux Operator previews use `GitHubPullRequest`. Forgejo stays the local stand-in. |
+| **Tenant creation** | Platform admins create tenants, and **creating a tenant provisions a GCP project for the tenant** (Terraform, escape-hatch rule). | Tenant provisioning port gains "ensure tenant project" (+ IAM to `plat-<tenant>-*` groups, Secret Manager, Workload Identity pool bindings), rendered as Terraform. |
+| **Databases** | One **shared Cloud SQL instance** is the default: each app/env gets a database on it. An app can opt into a **dedicated instance**. Apps connect through the **Cloud SQL Auth Proxy with IAM database authentication** (no passwords). The product owner will provide examples. | Database provisioner on GCP: `google_sql_database` + IAM DB user for the environment's Workload Identity service account, proxy sidecar or connector, and a `DATABASE_URL` pointing at the proxy with no `DB_PASSWORD`. The UI gets a "Dedicated instance" option on Add Database. Locally the password flow stays (Compose Postgres has no IAM auth); document the difference. |
+| **Secrets** | Creating a secret creates a **GCP Secret Manager secret**, and the UI **adds new values (versions)**. Use **stakater/reloader** so workloads reload when a secret changes, and show a **toast** explaining that behaviour. | Secret store adapter for Secret Manager (secret per name, value = new version). Add Reloader to platform-infra. First verify Reloader can roll **Knative Services**; if it only handles Deployments/StatefulSets, keep the `secrets-generation` annotation for Knative and use Reloader for workers. Add the toast on set/rotate. |
+| **Cluster settings** | Stay **immediate**, with a **warning in prod**, and after saving **offer to copy the change to the other environments** of the app. | C1 follow-up: prod warning in the sheet, plus a "Copy to staging / prod / …" prompt. |
+| **Alerting on GCP** | Not sure everything should go through **Cloud Monitoring** (cost, complexity). Priority is **tight GCP integration**: deep links to Logs Explorer, Cloud Monitoring and Alertmanager. Email alerts through GCP alert channels if feasible, otherwise a mail API (e.g. Mailchimp Transactional). | **Open:** choose between in-cluster Prometheus + Alertmanager (or Managed Prometheus with managed Alertmanager) plus deep links, and Cloud Monitoring policies. The `alerts.Backend` port already supports both. Add deep links (Logs Explorer query per namespace/revision, Cloud Monitoring dashboards, Alertmanager) to Monitoring and Alerts now. |
+| **Email** | No production SMTP relay decided. If GCP alert channels can't send email, use a mail API (Mailchimp Transactional / similar). | `notify` email adapter and the Email resource: add an HTTP mail-API transport behind the existing port when chosen. |
+| **Usage** | Show **itemized costs per resource** (compute, database, bucket, …) from **GCP billing data**, including committed-use discounts. | Needs GCP: Cloud Billing export to BigQuery + GKE cost allocation (namespace/label costs) + resource labels `tenant/app/env`. The Usage tab reads through a `billing.Reader` port. There is no meaningful local version beyond a stub, so this is deferred to the GCP sandbox. |
+| **"2/6" widget** | It is Laravel Cloud's onboarding/tutorial checklist. **Out of scope for now.** | — |
+| **Laravel PHP-style providers** | Not used. `services.New` + ports, per the framework docs. | — |
+| **Next priority** | *Not answered yet.* | Proposed: E1 (edge + domains), then O1/O2 (onboarding + deploy hook against GitHub), then Phase 0B GCP sandbox in parallel. |
+
+Small open items from the walkthrough:
+- Local app URLs need the gateway port (`:8080`). Show the port in portal links when `PLATFORM_PUBLIC_URL_PORT` is set.
+
 ## Decisions added Dec 6 (product owner)
 
 - **Builds: team CI only.** The platform never builds images. Importing a repository links it and detects the framework and processes. The team's CI builds the image and calls the platform **deploy hook** (API token + commit SHA + image ref or digest). Templates ship a CI pipeline file that builds and calls the hook; that file is the team's CI, not a platform file. Locally, a Forgejo Actions runner (or `scripts/local-ci.sh`) plays the team's CI.
@@ -112,3 +134,34 @@ Waves (each ends with a demo and review):
 2. **R3** Add resource UI + attach/detach flows end to end, **C1** App cluster settings drawer, **A1** alerts + notification channels (Slack, email), **T1** tenant Overview page.
 3. **E1** Edge network + custom domains, **X1** Commands.
 4. **O1** repo onboarding (import / template / detection), **O2** deploy hook, tokens and local CI. Then Phase 5 promotion, Phase 6 alerts, Phase 7 previews.
+
+## Status and next steps (snapshot Dec 7, end of session 1)
+
+**Built and merged on `main` (local stack):**
+- Phase 2 (renderer).
+- Phase 3 (control API and portal: identity, tenants/apps/envs, GitOps, deploys, status).
+- Most of Phase 4 (secrets; database, cache, bucket and email resources).
+- Monitoring: logs and metrics.
+- Phase 6 locally (team alerts, Slack/email channels, resource health rules).
+- From the Laravel Cloud parity work: tenant Overview, App cluster settings drawer, Commands.
+
+Walkthrough: `docs/test-report.md`. Per-task record: `docs/build-status.md`.
+
+**Next waves (local), in proposed order:**
+1. **Feedback follow-ups:** prod warning and "copy to other envs" in cluster settings; secret toast plus a Reloader evaluation (Knative support); `:8080` in local URLs; GCP deep links (Logs Explorer, Monitoring, Alertmanager) in Monitoring and Alerts.
+2. **E1:** edge network drawer (response rules and firewall via Gateway API / Envoy policies; cache settings shown as GCP-only) and custom domains.
+3. **O1/O2:** create-application wizard (import a repo / use a template, framework detection); GitHub `gitops.Host` adapter design (Forgejo stays local); deploy hook + API tokens; CI integration panel; local CI on Forgejo Actions.
+4. **Phase 5 remainder:** auto and CI-gated triggers, promotion PR approved by a prod-deployer, pre-deploy jobs gating rollout, outbound webhooks, rollback by revert.
+5. **Escape hatch:** Terraform renderers for all resources/secrets/alerts/tenant projects (blocked on the product owner's Terraform examples and conventions); README in each deploy repo; control-plane data export.
+6. **Phase 7 previews** (Flux Operator ResourceSets; the GitHub PR input needs the GitHub adapter); **Phase 8** polish; the parts of **Phase 9** that work locally (access report, drift checks).
+
+**Needs the GCP sandbox (Phase 0B). Start it in parallel; it holds the riskiest unknowns:**
+- Workforce Identity Federation + Entra (kubectl per namespace), Workload Identity per app/env.
+- GKE Gateway (internal load balancer, Certificate Manager, Cloud Armor, Cloud CDN) → Envoy Gateway → Knative; the direct Knative-on-GKE-Gateway conformance test; wildcard env domains.
+- Cloud SQL shared instance + Auth Proxy + IAM DB auth; Memorystore; GCS + IAM; Secret Manager + ESO GCP provider; tenant project creation, all via the chosen Terraform runner.
+- Artifact Registry, Cloud Logging adapter, Managed Prometheus / alerting choice, billing export + GKE cost allocation for Usage.
+- Real cold-start numbers on GKE (image streaming, headroom pods), GKE HPA scale to zero for workers.
+
+**Prerequisites from the product owner for Phase 0B:** a sandbox GCP project/folder and billing; permission to create the Workforce Identity pool; an Entra test security group; GitHub org/repo access for the platform bot; Terraform module conventions and examples (including Cloud SQL proxy + IAM auth).
+
+**Still open:** next priority (proposed above), Terraform conventions, alerting backend on GCP, production email (GCP channels vs mail API), Saviynt integration model, prod region/residency, preview data (empty vs seeded).

@@ -216,17 +216,26 @@ Under the hood: `PrometheusRule` + `AlertmanagerConfig` are committed to the dep
 ## 13. Defaults I assumed (please confirm or change)
 1. Control plane in Go (Laravel for Go); Forgejo stands in for the Git host behind `gitops.Host`.
 2. `plat-platform-admin` creates tenants and sees all tenants read-only. Creating a tenant grants no role.
+    a. this is correct. platform admins create tenants. it should provision a gcp project for the tenant.
+    b. one of the key things to setup is a cloud sql db the first db will act as a shared db. by default apps will add databases into the 
+    shared instance unless they decide to create a dedicated intance for the app.
+    c. The databases create will also need to use cloud sql proxy and iam authentication. I will provide example of this later when we get here.
 3. Cluster settings and secrets apply **immediately**; app settings and env vars apply on the **next deploy**.
+    a. We should be using stakater/reloader so if secrets get updated the deploymnent/service should reload. Show a toast to remind users of the behavior.
+    b. secrets need to generate a gcp secret. and the through the UI you should be able to add new values.
 4. Commands go through Git and Flux (30–60 s latency) instead of a direct API call.
 5. Compute presets and prices: flex-256, flex-512, flex-1g, pro-2g at $8 per vCPU-month and $2 per GiB-month. These are placeholders; send real numbers.
 6. Muted alert rules are left out of the rendered rules rather than silenced in Alertmanager.
-7. On GCP, Slack alerts go through a webhook channel (`ALERTS_SLACK_RELAY_URL`), because Cloud Monitoring's native Slack channel needs an OAuth app.
+7. On GCP, Slack alerts go through a webhook channel (`ALERTS_SLACK_RELAY_URL`), because Cloud Monitoring's native Slack channel needs an OAuth app. Im not 100% sure we need to route everything through GCP Clopud monitoring. It adds additional costs and complexity. Instead tight integration with GCP is key meaining deep links to gcp log explorer and alert manager.
 8. Local kube-proxy runs in nftables mode (the iptables mode broke once there were many Knative Services).
 
 ## 14. Questions for you
 1. Which **Git host** for production: GitHub, Azure DevOps or GitLab? This decides the next `gitops.Host` adapter and how the deploy hook and PR flows work.
-2. **Production SMTP relay** for email resources and notifications?
+Github is the target.
+2. **Production SMTP relay** for email resources and notifications? so alerts should be configured via gcp alerts (I think. Im not sure how possible this is.) If this is not possible we will use some mail api like mailchimp.
 3. Should cluster-settings changes be **staged until the next deploy** (like app settings) or stay immediate?
-4. What should **Usage** show first: compute hours, database size, requests?
+    a. They should be immediate with a default warning in prod. Also cluster setting changes should prompt and ask if they want them copied to the other envs.
+4. What should **Usage** show first: compute hours, database size, requests? This one is tricky since its in a kubernetes cluster and in our gcp env we get CUDs discounts and they must be calculated. But if the APP is able to somehow query the gcp apis for billing info it should show the itemized costs of each resource. Compute hours, DB Costs, Bucket, 
 5. What is the "2/6" indicator in Laravel Cloud's top bar, and do you want it?
+ The 2/6 is an onboarding/tutorial widget to help setup the environment. We can leave that out for now.
 6. Next priority: **E1** (edge network + domains) and **O1/O2** (repo onboarding + deploy hook), or something from this review first?
