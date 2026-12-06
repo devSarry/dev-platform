@@ -57,6 +57,8 @@ func TestPlatformAdminsCreateTenants(t *testing.T) {
 		}).
 		AssertRedirect("/tenants/acme")
 
+	client.ActingAs(&admin).Get("/tenants/acme").AssertOK().AssertInertia("tenants/Show")
+
 	tenant, err := model.Query[models.Tenant]().WhereEq("slug", "acme").First(client.Context())
 	if err != nil {
 		t.Fatal(err)

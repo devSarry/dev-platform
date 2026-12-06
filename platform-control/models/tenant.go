@@ -60,7 +60,7 @@ func (u *User) HasRole(t Tenant, role Role) bool {
 
 // RolesIn returns the tenant's roles the user holds, in a stable order.
 func (u *User) RolesIn(t Tenant) []Role {
-	var held []Role
+	held := []Role{}
 	for _, role := range roles {
 		if u.HasRole(t, role) {
 			held = append(held, role)
@@ -70,8 +70,10 @@ func (u *User) RolesIn(t Tenant) []Role {
 	return held
 }
 
+// CanViewTenant lets platform admins see every tenant read-only, since tenant
+// membership is granted through Saviynt-governed groups, not by creating it.
 func (u *User) CanViewTenant(t Tenant) bool {
-	return len(u.RolesIn(t)) > 0
+	return u.IsPlatformAdmin() || len(u.RolesIn(t)) > 0
 }
 
 func (u *User) CanManageApplications(t Tenant) bool {

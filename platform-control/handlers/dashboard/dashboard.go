@@ -28,10 +28,10 @@ func Show(r *web.Request) *web.Response {
 
 	summaries := make([]tenantSummary, 0, len(tenants))
 	for _, tenant := range tenants {
-		roles := user.RolesIn(tenant)
-		if len(roles) == 0 {
+		if !user.CanViewTenant(tenant) {
 			continue
 		}
+		roles := user.RolesIn(tenant)
 
 		applications := 0
 		if tenant.ApplicationsCount != nil {

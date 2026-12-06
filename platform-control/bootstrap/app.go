@@ -130,10 +130,10 @@ func share(r *web.Request) (inertia.Props, error) {
 
 	visible := make([]navTenant, 0, len(tenants))
 	for _, tenant := range tenants {
-		roles := user.RolesIn(tenant)
-		if len(roles) == 0 {
+		if !user.CanViewTenant(tenant) {
 			continue
 		}
+		roles := user.RolesIn(tenant)
 
 		visible = append(visible, navTenant{Slug: tenant.Slug, Name: tenant.Name, Roles: roles})
 	}
