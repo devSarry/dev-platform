@@ -36,21 +36,22 @@ const (
 )
 
 type Environment struct {
-	ID              int64                      `json:"id"`
-	ApplicationID   int64                      `json:"application_id"`
-	Name            string                     `json:"name"`
-	Tier            Tier                       `json:"tier"`
-	Cluster         string                     `json:"cluster" db:",default"`
-	Env             db.JSON[map[string]string] `json:"env" db:",default"`
-	ScaleToZero     *bool                      `json:"scale_to_zero"`
-	DeployTrigger   DeployTrigger              `json:"deploy_trigger"`
-	Status          EnvironmentStatus          `json:"status" db:",default"`
-	StatusMessage   *string                    `json:"status_message"`
-	URL             *string                    `json:"url" db:"url"`
-	LatestRevision  *string                    `json:"latest_revision"`
-	StatusCheckedAt *time.Time                 `json:"status_checked_at"`
-	CreatedAt       time.Time                  `json:"created_at"`
-	UpdatedAt       time.Time                  `json:"updated_at"`
+	ID                int64                      `json:"id"`
+	ApplicationID     int64                      `json:"application_id"`
+	Name              string                     `json:"name"`
+	Tier              Tier                       `json:"tier"`
+	Cluster           string                     `json:"cluster" db:",default"`
+	Env               db.JSON[map[string]string] `json:"env" db:",default"`
+	ScaleToZero       *bool                      `json:"scale_to_zero"`
+	DeployTrigger     DeployTrigger              `json:"deploy_trigger"`
+	Status            EnvironmentStatus          `json:"status" db:",default"`
+	StatusMessage     *string                    `json:"status_message"`
+	URL               *string                    `json:"url" db:"url"`
+	LatestRevision    *string                    `json:"latest_revision"`
+	SecretsGeneration int                        `json:"secrets_generation" db:",default"`
+	StatusCheckedAt   *time.Time                 `json:"status_checked_at"`
+	CreatedAt         time.Time                  `json:"created_at"`
+	UpdatedAt         time.Time                  `json:"updated_at"`
 
 	Application *Application `json:"application,omitzero" model:"belongs_to"`
 }

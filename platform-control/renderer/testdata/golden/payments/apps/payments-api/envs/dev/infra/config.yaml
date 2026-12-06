@@ -24,6 +24,8 @@ metadata:
     app.kubernetes.io/part-of: payments
     platform.example.com/app: payments-api
     platform.example.com/tenant: payments
+  annotations:
+    force-sync: "3"
 spec:
   refreshInterval: 1m
   secretStoreRef:

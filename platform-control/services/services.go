@@ -10,6 +10,7 @@ import (
 	"app/gitops"
 	"app/identity"
 	"app/images"
+	"app/secrets"
 	"app/support/platform"
 )
 
@@ -18,6 +19,7 @@ type Services struct {
 	GitOps   *gitops.GitOps
 	Registry images.Registry
 	Status   cluster.StatusReader
+	Secrets  secrets.Store
 	Platform platform.Settings
 }
 
@@ -44,11 +46,17 @@ func New(env *config.Env, app *laravel.App) Services {
 		panic(err)
 	}
 
+	secretStore, err := secrets.New(secrets.ConfigFromEnv(env))
+	if err != nil {
+		panic(err)
+	}
+
 	return Services{
 		Identity: provider,
 		GitOps:   git,
 		Registry: registry,
 		Status:   cluster.New(cluster.ConfigFromEnv(env)),
+		Secrets:  secretStore,
 		Platform: settings,
 	}
 }

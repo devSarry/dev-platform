@@ -14,4 +14,6 @@ var All = []db.Migration{
 	{Name: "2026_12_06_000005_create_audit_events_table", Run: createAuditEventsTable},
 	{Name: "2026_12_06_000006_create_deployments_table", Run: createDeploymentsTable},
 	{Name: "2026_12_06_000007_add_latest_revision_to_environments_table", Run: addLatestRevisionToEnvironmentsTable},
+	{Name: "2026_12_06_000008_create_secret_versions_table", Run: createSecretVersionsTable},
+	{Name: "2026_12_06_000009_add_secrets_generation_to_environments_table", Run: addSecretsGenerationToEnvironmentsTable},
 }

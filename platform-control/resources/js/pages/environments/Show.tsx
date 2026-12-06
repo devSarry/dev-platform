@@ -28,6 +28,7 @@ import type {
     Deployment,
     EnvironmentDetail,
     Process,
+    SecretStatus,
     Settings,
     SharedProps,
     TenantRef,
@@ -40,6 +41,7 @@ interface Props {
     environment: EnvironmentDetail;
     deployments: Deployment[];
     settings_changed: boolean;
+    secret_statuses: SecretStatus[];
     image_placeholder: string;
     can: { manage: boolean; deploy: boolean };
 }
@@ -65,6 +67,7 @@ export default function Show({
     environment,
     deployments,
     settings_changed,
+    secret_statuses,
     image_placeholder,
     can,
 }: Props) {
@@ -297,14 +300,20 @@ export default function Show({
                             <CardRow icon={<KeyRound className="size-3.5" />} label="Source">
                                 <span className="truncate font-mono text-[11px]">{platform.secretStore}</span>
                             </CardRow>
-                            {settings.secrets.length === 0 ? (
+                            {secret_statuses.length === 0 ? (
                                 <CardRow icon={<KeyRound className="size-3.5" />} label="Names">
                                     <span className="text-[13px] text-zinc-400">None</span>
                                 </CardRow>
                             ) : (
-                                settings.secrets.map((secret) => (
-                                    <CardRow key={secret} icon={<KeyRound className="size-3.5" />} label="Secret">
-                                        <span className="truncate font-mono text-[11px]">{secret}</span>
+                                secret_statuses.map((secret) => (
+                                    <CardRow key={secret.name} icon={<KeyRound className="size-3.5" />} label="Secret">
+                                        <span className="flex min-w-0 items-center justify-end gap-2">
+                                            <span className="truncate font-mono text-[11px]">{secret.name}</span>
+                                            <StatusDot
+                                                status={secret.set ? 'Enabled' : 'Failed'}
+                                                label={secret.set ? 'Set' : 'Missing'}
+                                            />
+                                        </span>
                                     </CardRow>
                                 ))
                             )}

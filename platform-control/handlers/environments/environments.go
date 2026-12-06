@@ -136,6 +136,11 @@ func Show(r *web.Request) *web.Response {
 	}
 	settingsChanged := active != nil && application.SettingsVersion > active.ConfigGeneration
 
+	secretStatuses, err := secretStatuses(r, tenant, application, environment)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("environments/Show", inertia.Props{
 		"tenant":            newTenantView(tenant),
 		"application":       newApplicationView(application),
@@ -143,6 +148,7 @@ func Show(r *web.Request) *web.Response {
 		"environment":       newEnvironmentView(tenant, application, environment),
 		"deployments":       deploymentdata.Views(application, deployments),
 		"settings_changed":  settingsChanged,
+		"secret_statuses":   secretStatuses,
 		"image_placeholder": deploymentdata.Placeholder(application, services.From(r).Platform),
 		"can": map[string]bool{
 			"manage": models.CurrentUser(r).CanManageEnvironments(tenant),
@@ -165,6 +171,41 @@ func Edit(r *web.Request) *web.Response {
 		"tenant":      newTenantView(tenant),
 		"application": newApplicationView(application),
 		"environment": newEnvironmentView(tenant, application, environment),
+		"section":     "general",
+	})
+}
+
+func SettingsDeployments(r *web.Request) *web.Response {
+	return settingsSection(r, "deployments")
+}
+
+func SettingsNetwork(r *web.Request) *web.Response {
+	return settingsSection(r, "network")
+}
+
+func SettingsPreview(r *web.Request) *web.Response {
+	return settingsSection(r, "preview-environments")
+}
+
+func SettingsApplication(r *web.Request) *web.Response {
+	return settingsSection(r, "application")
+}
+
+func settingsSection(r *web.Request, section string) *web.Response {
+	tenant, application, environment, err := environmentScope(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := auth.Authorize(r, models.ViewTenant(tenant)); err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("environments/Settings", inertia.Props{
+		"tenant":      newTenantView(tenant),
+		"application": newApplicationView(application),
+		"environment": newEnvironmentView(tenant, application, environment),
+		"section":     section,
 	})
 }
 
@@ -186,11 +227,15 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := model.Update(r, &environment, db.Values{
+	values := db.Values{
 		"deploy_trigger": form.DeployTrigger,
-		"env":            db.NewJSON(plainEnv(form.Env)),
 		"scale_to_zero":  scaleToZero(environment.Tier, form.ScaleToZero),
-	}); err != nil {
+	}
+	if form.Env != nil {
+		values["env"] = db.NewJSON(plainEnv(form.Env))
+	}
+
+	if err := model.Update(r, &environment, values); err != nil {
 		return web.Fail(err)
 	}
 
@@ -218,6 +263,12 @@ func Destroy(r *web.Request) *web.Response {
 
 	if err := auth.Authorize(r, models.ManageEnvironments(tenant)); err != nil {
 		return web.Fail(err)
+	}
+
+	if names := application.Settings.V.Env.Secrets; len(names) > 0 {
+		if err := services.From(r).Secrets.Delete(r, tenant.Slug+"-"+application.Slug+"-"+environment.Name, names...); err != nil {
+			return web.Fail(err)
+		}
 	}
 
 	if err := model.Delete(r, &environment); err != nil {
@@ -401,19 +452,46 @@ type envVarView struct {
 	Value string `json:"value"`
 }
 
+type secretStatusView struct {
+	Name string `json:"name"`
+	Set  bool   `json:"set"`
+}
+
+func secretStatuses(r *web.Request, tenant models.Tenant, application models.Application, environment models.Environment) ([]secretStatusView, error) {
+	requested := append([]string(nil), application.Settings.V.Env.Secrets...)
+	sort.Strings(requested)
+	if len(requested) == 0 {
+		return []secretStatusView{}, nil
+	}
+
+	stored, err := services.From(r).Secrets.Names(r, tenant.Slug+"-"+application.Slug+"-"+environment.Name)
+	if err != nil {
+		return nil, err
+	}
+
+	statuses := make([]secretStatusView, 0, len(requested))
+	for _, name := range requested {
+		_, set := stored[name]
+		statuses = append(statuses, secretStatusView{Name: name, Set: set})
+	}
+
+	return statuses, nil
+}
+
 type environmentView struct {
-	Name            string       `json:"name"`
-	Tier            string       `json:"tier"`
-	Cluster         string       `json:"cluster"`
-	DeployTrigger   string       `json:"deploy_trigger"`
-	ScaleToZero     *bool        `json:"scale_to_zero"`
-	Status          string       `json:"status"`
-	StatusMessage   *string      `json:"status_message"`
-	URL             *string      `json:"url"`
-	LatestRevision  *string      `json:"latest_revision"`
-	StatusCheckedAt *time.Time   `json:"status_checked_at"`
-	Namespace       string       `json:"namespace"`
-	Env             []envVarView `json:"env"`
+	Name              string       `json:"name"`
+	Tier              string       `json:"tier"`
+	Cluster           string       `json:"cluster"`
+	DeployTrigger     string       `json:"deploy_trigger"`
+	ScaleToZero       *bool        `json:"scale_to_zero"`
+	Status            string       `json:"status"`
+	StatusMessage     *string      `json:"status_message"`
+	URL               *string      `json:"url"`
+	LatestRevision    *string      `json:"latest_revision"`
+	SecretsGeneration int          `json:"secrets_generation"`
+	StatusCheckedAt   *time.Time   `json:"status_checked_at"`
+	Namespace         string       `json:"namespace"`
+	Env               []envVarView `json:"env"`
 }
 
 func newEnvironmentView(tenant models.Tenant, application models.Application, environment models.Environment) environmentView {
@@ -424,17 +502,18 @@ func newEnvironmentView(tenant models.Tenant, application models.Application, en
 	sort.Slice(env, func(i, j int) bool { return env[i].Key < env[j].Key })
 
 	return environmentView{
-		Name:            environment.Name,
-		Tier:            string(environment.Tier),
-		Cluster:         environment.Cluster,
-		DeployTrigger:   string(environment.DeployTrigger),
-		ScaleToZero:     environment.ScaleToZero,
-		Status:          string(environment.Status),
-		StatusMessage:   environment.StatusMessage,
-		URL:             environment.URL,
-		LatestRevision:  environment.LatestRevision,
-		StatusCheckedAt: environment.StatusCheckedAt,
-		Namespace:       tenant.Slug + "-" + application.Slug + "-" + environment.Name,
-		Env:             env,
+		Name:              environment.Name,
+		Tier:              string(environment.Tier),
+		Cluster:           environment.Cluster,
+		DeployTrigger:     string(environment.DeployTrigger),
+		ScaleToZero:       environment.ScaleToZero,
+		Status:            string(environment.Status),
+		StatusMessage:     environment.StatusMessage,
+		URL:               environment.URL,
+		LatestRevision:    environment.LatestRevision,
+		SecretsGeneration: environment.SecretsGeneration,
+		StatusCheckedAt:   environment.StatusCheckedAt,
+		Namespace:         tenant.Slug + "-" + application.Slug + "-" + environment.Name,
+		Env:               env,
 	}
 }

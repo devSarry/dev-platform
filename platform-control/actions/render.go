@@ -49,13 +49,14 @@ func RenderInput(ctx context.Context, tenant models.Tenant) (renderer.Tenant, er
 			}
 
 			item := renderer.Environment{
-				Tenant:      tenant.Slug,
-				App:         application.Slug,
-				Name:        environment.Name,
-				Tier:        string(environment.Tier),
-				Cluster:     environment.Cluster,
-				Env:         environment.Env.V,
-				ScaleToZero: environment.ScaleToZero,
+				Tenant:            tenant.Slug,
+				App:               application.Slug,
+				Name:              environment.Name,
+				Tier:              string(environment.Tier),
+				Cluster:           environment.Cluster,
+				Env:               environment.Env.V,
+				ScaleToZero:       environment.ScaleToZero,
+				SecretsGeneration: environment.SecretsGeneration,
 			}
 			if deployment != nil {
 				item.Image = &renderer.Image{
