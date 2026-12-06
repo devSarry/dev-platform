@@ -33,14 +33,18 @@ Each wave-1+ agent works in its own git worktree (`~/.local/share/opencode/workt
 | R2 | Provisioner ports + local adapters (Postgres, Valkey ACL, fake-gcs, Mailpit) + Config Connector manifest adapters | 1 | `ses_db56870e1ffeYI9fdnHvBH0rEP` | done | tests re-run (live Compose integration incl. isolation + rotation); SQL quoting reviewed; note: Provision re-issues credentials each call — R3 must persist secrets every time | `8d59b58` (merged `7ea1420`) |
 | M1 | Monitoring tab: logs + metrics (PromQL), local Prometheus Operator + Alertmanager via Flux | 1 | `ses_db567f5d0ffeO3txdU2BvgMIA5` | done | screenshots reviewed; sent back once for multi-line log folding + timestamp check; merged with R2 (conflicts resolved), full suite green; orchestrator re-rendered demo envs and removed the agent's hard-coded scrape NetworkPolicies; verified Prometheus scrapes queue-proxy through generated policies. Known limit: requests in the first scrape interval after a cold start are under-counted | `a5a35df` (merged `5fa0ca5`) |
 | R3 | Add resource UI + attach/rotate/detach end to end | 2 | `ses_db42be28fffeByFzdP3MRqGOQW` | done | screenshots reviewed; agent proved /resources all ok from the cluster, old DB password rejected after rotate, no values in Git; **orchestrator added**: environments with attached resources cannot be deleted (+test) | `9b22476` (merged `ff011fd`) |
-| C1 | App cluster settings drawer (compute presets, sleep-after, wake-up, scheduler, processes, cost) | 3 | `ses_db3ef3cc9ffegbpOmgNP2Ojs06` | running (worktree wave3/c1-cluster-settings) | | |
+| C1 | App cluster settings drawer (compute presets, sleep-after, wake-up, scheduler, processes, cost) | 3 | `ses_db3ef3cc9ffegbpOmgNP2Ojs06` | done | screenshots vs reference; orchestrator renumbered migration, fixed copy, resolved 7 renderer conflicts with X1; preset verified live on main | merged into main |
 | A1 | Team-managed alerts + notification channels (Slack, email): PrometheusRule/Alertmanager or Cloud Monitoring | 2 | `ses_db42b46feffeYU1cECiqFJTy4t` | done | screenshots reviewed; crash-loop paged Slack + email in 4m34s (target < 5 min); orchestrator renumbered migrations, merged with R3 (test helper + fake signature fixes), live page check on main | merged into main |
 | T1 | Tenant Overview tab (environments table with requests/errors, alerts, active previews) | 2 | `ses_db53c285effe2ffvckH6QvG79u` | done | screenshot vs reference; suite green on main after merge | merged into main |
 | E1 | Edge network drawer (response rules, firewall, cache) + custom domains | 3 | — | planned | | |
 | X1 | Commands tab: one-off commands rendered as Jobs in Git (Flux applies), live output | 3 | `ses_db3eee106ffe6XvKoFt4GFG11Q` | done | screenshots reviewed; live runs: migrate/report exit 0, bad command exit 1 with output; prune after 1h verified; suite green on main after merge | merged into main |
-| A2 | Resource health alerts (postgres/redis exporters, DB/cache rules) + resource-change notifications | 3 | `ses_db3ee9dadffeKMvDT0JRUw9HwU` | running (worktree wave3/a2-resource-alerts) | | |
+| A2 | Resource health alerts (postgres/redis exporters, DB/cache rules) + resource-change notifications | 3 | `ses_db3ee9dadffeKMvDT0JRUw9HwU` | done | tests re-run; exporters Ready; DB rules listed on main | merged into main |
 | O1 | Create-application wizard: import repo / use template, framework detection | 4 | — | planned | | |
 | O2 | Deploy hook + API tokens + CI integration panel + local CI (Forgejo Actions) | 4 | — | planned | | |
+
+## Review checkpoint (Dec 6, evening)
+
+Waves 1–3 merged. Product-owner walkthrough: **`docs/test-report.md`** (screenshots in `docs/test-report/`). Verified on merged main: `go test ./...` all packages, `make local-e2e` 9/9, `local-smoke.sh` pass, orchestrator review run 26/26 (deploy + DB/cache attach + command + compute preset + health rules + all pages). Paused for feedback before E1/O1/O2.
 
 ## Phase 3 summary (local) — stopped here for review
 

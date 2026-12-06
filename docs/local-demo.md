@@ -1,4 +1,5 @@
 # How to run and test the platform locally
+> **Update Dec 6:** the tenant tabs, resources, monitoring, alerts, commands and cluster settings changed after this guide was written. Use [`docs/test-report.md`](test-report.md) as the current walkthrough.
 
 This guide is for trying the platform by hand in a browser. Everything runs on
 your machine: Podman Compose provides Postgres, Forgejo, the image registry and
