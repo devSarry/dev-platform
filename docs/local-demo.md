@@ -510,3 +510,12 @@ kubectl --context kind-dev-platform get pods -A | grep -v Running
 - **Keycloak login fails.** Use `http://localhost:8000` (the client's redirect
   URL is `http://localhost:8000/auth/callback`), make sure `make local-oidc`
   is up, and check `podman logs dev-platform-keycloak`.
+- **New apps never scale to zero, or new Services time out.** Check kube-proxy:
+  `kubectl --context kind-dev-platform -n kube-system logs ds/kube-proxy | grep -i "sync failed"`.
+  The iptables backend stops syncing once Knative has created enough Services
+  (the iptables-nft restore batch is capped at 48 KiB). Fresh clusters use
+  `kubeProxyMode: nftables` from `local-dev/kind-config.yaml`. A cluster created
+  before that change needs `make local-down && make local-up`, which recreates it.
+- **Privileged pods fail with `mount src=/dev/bus/usb/... no such file`.** The kind
+  node on Podman keeps bind mounts for host devices that were unplugged or
+  re-enumerated. Recreate the cluster (`make local-down && make local-up`).

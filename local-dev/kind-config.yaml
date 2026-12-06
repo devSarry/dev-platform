@@ -5,6 +5,13 @@ containerdConfigPatches:
   - |-
     [plugins."io.containerd.grpc.v1.cri".registry]
       config_path = "/etc/containerd/certs.d"
+networking:
+  # The iptables backend drives the iptables-nft compatibility layer, which
+  # sends one restore batch per sync and rejects batches over 48 KiB. Knative
+  # creates several Services per revision, so the NAT table passes that limit
+  # after a few environments and kube-proxy then never syncs again. The
+  # nftables backend programs the same Services incrementally.
+  kubeProxyMode: nftables
 nodes:
   - role: control-plane
     extraPortMappings:
