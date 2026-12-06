@@ -16,9 +16,10 @@ Watch an agent live in a second terminal: `opencode -s <session-id>` (or from th
 | C | .NET 10 AOT + Django sample apps, image build script | 1 | `ses_db786f594ffe0QUgONlb2mTDXB` | done | images in registry, digests verified | `45f2d96` |
 | D | Laravel Cloud-style portal + tenant/app/settings/env CRUD, manifest preview, members, audit | 3 | `ses_db7657eb4ffelJLqf90KKrNoGa` | done | tests + lint re-run, screenshot compared to reference, no hard-coded local values outside config | `f3cd977` |
 | E | GitOps writer behind `gitops.Host` port: tenant deploy repos, platform-tenants Flux wiring, sync jobs | 3 | `ses_db76503a1ffe6C02q3ZIvgdZY4` | done | tests re-run; Flux shows tenant-payments, tenant-sandbox, payments-payments-api-dev-infra Ready; namespace + RBAC + quota exist; smoke passes; re-sync is a no-op | `a92ded9` |
-| F | Deployments (manual deploy by digest) + Flux/Knative status collector | 3/5 | `ses_db7306795ffeU4DlDvs7DIT9Ug` | running | | |
+| F | Deployments (manual deploy by digest) + Flux/Knative status collector | 3/5 | `ses_db7306795ffeU4DlDvs7DIT9Ug` | done | tests re-run; both sample apps live via gateway (my curl: 0.73s / 1.0s cold); env rows ready, deployments live; screenshot checked | `2731e31` |
+| F2 | LimitRange + restore memory quota; single platform settings via services | 3 | `ses_db7306795ffeU4DlDvs7DIT9Ug` | running | | |
 | G | OIDC sign-in adapter (Keycloak locally, Entra-ready) | 3 | `ses_db74a6575ffe5zV47IC1G1VZ8D` | done | tests re-run; code reviewed (PKCE, JWKS, nonce/state constant-time); agent did a real Keycloak login as alice | `5f651de` |
-| H | Local end-to-end script + feature checklist | 3 | — | planned | | |
+| H | `make local-e2e` script + `docs/local-demo.md` feature checklist | 3 | `ses_db695ff46ffe5E05Qmnlf6hix4` | running | | |
 
 ## Defaults assumed (flag for review)
 
