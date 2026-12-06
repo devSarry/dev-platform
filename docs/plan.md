@@ -22,6 +22,26 @@
 - **Identity:** Entra ID + Saviynt (Workforce Identity Federation on GCP); Identity Port with static `local-dev/dev-identities.yaml` and optional local Keycloak OIDC (`compose.yaml` profile `oidc`).
 - **Local Container Runtime:** Rootless **Podman** + **`podman-compose`** (`compose.yaml`) + **`kind`** (`KIND_EXPERIMENTAL_PROVIDER=podman`).
 
+## Ports and adapters (local now, real later)
+
+Every external system sits behind a small Go interface (port). Business logic depends only on the port. Adapters are picked by config in one constructor and registered in `services.New`, and tests use an in-memory fake. Local adapters are first-class: they stay in place for development and CI after the real ones exist.
+
+| Port (package) | Purpose | Local adapter (now) | Real adapter (later) | Selected by |
+| --- | --- | --- | --- | --- |
+| `identity.Provider` | Sign-in, principal with logical groups | Static `dev-identities.yaml`, Keycloak OIDC | Entra ID OIDC (+ Graph for group overage) | `IDENTITY_PROVIDER` |
+| `identity` group map | External group ID → logical group name | One-to-one (`group_mappings`, provider static/keycloak) | Entra group object IDs | data, per provider |
+| `renderer.SubjectFormatter` | RBAC/IAM subjects for groups | `LocalSubjects` (plain group names) | `WorkforceSubjects(pool)` (WIF principals) | `RBAC_SUBJECTS` |
+| `gitops.Host` | Create repos, cluster clone URLs, later PRs/comments/commit statuses/webhooks | Forgejo API | GitHub / Azure DevOps / GitLab (open question) | `GIT_PROVIDER` |
+| `gitops` repo writer | Clone, commit, push rendered files | git CLI over HTTP | same (host-agnostic) | — |
+| `secrets.Store` | Set, rotate and delete secret values (names only in Git) | Kubernetes Secrets in `platform-secret-store` (ESO Kubernetes provider) | GCP Secret Manager | `SECRETS_PROVIDER` |
+| `resources.DatabaseProvisioner` | Create database and user per environment, credentials into `secrets.Store` | Shared local Postgres (`shared_nonprod`) | Cloud SQL via Config Connector YAML in the platform repo | `DATABASE_PROVISIONER` |
+| `cluster.StatusReader` | Read Flux Kustomization, Knative Service and Job status | kubeconfig context `kind-dev-platform` | GKE (Workload Identity / in-cluster) | `CLUSTER_KUBECONTEXT` / in-cluster |
+| `images.Registry` | Resolve tag → digest, list images | Local OCI registry `localhost:5001` | Artifact Registry | `IMAGE_REGISTRY` |
+| `notify.Channel` | Email and chat notifications | Mailpit SMTP, webhook catcher | Team email lists, Slack/Teams webhooks | per-tenant channel config |
+| `eventing` Pub/Sub bridge | Deliver Pub/Sub messages to Knative Brokers | Pub/Sub emulator or in-memory broker | GCP Pub/Sub push or source | per-cluster manifests |
+
+Rules: keep ports minimal and phase-driven, with domain verbs rather than vendor terms. No `if local` branches outside the adapter constructor. Rendered manifests differ between local and GCP only through renderer options (subject formatter, cluster name, secret store name), never through forked templates.
+
 ## Phase Sequence
 
 - **Phase 0A — Local Test Environment (Fast Inner Loop):** `compose.yaml` (Postgres, Redis, Forgejo, OCI Registry, Fake GCS, optional Pub/Sub emulator + Keycloak), `kind` cluster on Podman, Flux Operator reconciling Envoy Gateway + Knative Serving (`net-gateway-api`) + KEDA + ESO + sample `echo` app with scale-to-zero smoke test.
