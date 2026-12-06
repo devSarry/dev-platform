@@ -1,0 +1,125 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: prometheus-community
+  namespace: observability
+spec:
+  interval: 1h
+  url: https://prometheus-community.github.io/helm-charts
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kube-prometheus-stack
+  namespace: observability
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: kube-prometheus-stack
+      version: 94.5.0
+      sourceRef:
+        kind: HelmRepository
+        name: prometheus-community
+        namespace: observability
+  install:
+    crds: CreateReplace
+    remediation:
+      retries: 5
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 5
+  values:
+    crds:
+      enabled: true
+
+    # Keep the local stack small: no Grafana, no node-exporter (kind's node
+    # metrics are already covered by cAdvisor through the kubelet), no
+    # control-plane component monitors that kind does not expose, and no
+    # default rule groups.
+    grafana:
+      enabled: false
+    nodeExporter:
+      enabled: false
+    windowsMonitoring:
+      enabled: false
+    defaultRules:
+      create: false
+    kubeEtcd:
+      enabled: false
+    kubeControllerManager:
+      enabled: false
+    kubeScheduler:
+      enabled: false
+    kubeProxy:
+      enabled: false
+    kubeApiServer:
+      enabled: false
+    coreDns:
+      enabled: false
+
+    kubeStateMetrics:
+      enabled: true
+    kube-state-metrics:
+      metricLabelsAllowlist:
+        - pods=[app.kubernetes.io/component,app.kubernetes.io/name,serving.knative.dev/service,serving.knative.dev/revision]
+
+    prometheusOperator:
+      admissionWebhooks:
+        enabled: false
+      tls:
+        enabled: false
+      resources:
+        requests:
+          cpu: 20m
+          memory: 64Mi
+        limits:
+          memory: 256Mi
+
+    prometheus:
+      prometheusSpec:
+        retention: 2d
+        scrapeInterval: 30s
+        evaluationInterval: 30s
+        walCompression: true
+        # Select every ServiceMonitor, PodMonitor and PrometheusRule in every
+        # namespace. Tenants own their AlertmanagerConfig and rule objects, so
+        # the selectors must not require a release label.
+        serviceMonitorSelectorNilUsesHelmValues: false
+        podMonitorSelectorNilUsesHelmValues: false
+        ruleSelectorNilUsesHelmValues: false
+        serviceMonitorNamespaceSelector: {}
+        podMonitorSelector: {}
+        podMonitorNamespaceSelector: {}
+        ruleSelector: {}
+        ruleNamespaceSelector: {}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 512Mi
+
+    alertmanager:
+      enabled: true
+      alertmanagerSpec:
+        # The alerting wave renders AlertmanagerConfig objects into tenant
+        # namespaces; pick all of them up without requiring labels.
+        alertmanagerConfigSelector: {}
+        alertmanagerConfigNamespaceSelector: {}
+        resources:
+          requests:
+            cpu: 20m
+            memory: 64Mi
+          limits:
+            memory: 128Mi
+      config:
+        global: {}
+        route:
+          receiver: "null"
+          group_by:
+            - namespace
+            - alertname
+        receivers:
+          - name: "null"

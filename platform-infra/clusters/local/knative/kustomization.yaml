@@ -55,6 +55,21 @@ patches:
         127.0.0.1.sslip.io: ""
   - target:
       kind: ConfigMap
+      name: config-observability
+      namespace: knative-serving
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: config-observability
+        namespace: knative-serving
+      data:
+        # Knative 1.24 exports OpenTelemetry metrics. Prometheus format keeps
+        # the local stack scrape-based (no OTLP receiver needed).
+        metrics-protocol: prometheus
+        request-metrics-protocol: prometheus
+  - target:
+      kind: ConfigMap
       name: config-autoscaler
       namespace: knative-serving
     patch: |-
@@ -68,3 +83,37 @@ patches:
         scale-to-zero-grace-period: "15s"
         scale-to-zero-pod-retention-period: "0s"
         stable-window: "30s"
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: activator
+      namespace: knative-serving
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: activator
+        namespace: knative-serving
+      spec:
+        template:
+          metadata:
+            annotations:
+              platform.example.com/observability: prometheus
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: autoscaler
+      namespace: knative-serving
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: autoscaler
+        namespace: knative-serving
+      spec:
+        template:
+          metadata:
+            annotations:
+              platform.example.com/observability: prometheus

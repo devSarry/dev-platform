@@ -42,4 +42,7 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: knative-eventing
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
         - podSelector: {}

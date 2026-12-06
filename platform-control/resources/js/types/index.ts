@@ -133,3 +133,84 @@ export interface SharedProps {
     errors?: Record<string, string>;
     [key: string]: unknown;
 }
+
+export interface MonitoringPoint {
+    time: string;
+    value: number;
+}
+
+export interface MonitoringSeries {
+    name: string;
+    points: MonitoringPoint[];
+}
+
+export interface MonitoringTotals {
+    requests: number;
+    errors: number;
+    error_rate: number;
+}
+
+export interface MonitoringOverview {
+    requests: MonitoringPoint[];
+    error_rate: MonitoringPoint[];
+    latency_p50: MonitoringPoint[];
+    latency_p95: MonitoringPoint[];
+    instances: MonitoringPoint[];
+    cpu: MonitoringSeries[];
+    memory: MonitoringSeries[];
+    totals: MonitoringTotals;
+}
+
+export interface RevisionRequests {
+    revision: string;
+    requests: number;
+    errors: number;
+    error_rate: number;
+    latency_p95: number;
+}
+
+export interface RequestBreakdown {
+    classes: MonitoringSeries[];
+    revisions: RevisionRequests[];
+}
+
+export interface MonitoringProcess {
+    name: string;
+    type: string;
+    cpu: string;
+    memory: string;
+}
+
+export interface MonitoringEnvironment {
+    name: string;
+    tier: string;
+    namespace: string;
+    status: string;
+    url: string | null;
+    latest_revision: string | null;
+}
+
+export interface MonitoringFilters {
+    range: string;
+    process: string;
+    level: string;
+    q: string;
+    system: boolean;
+    since: string;
+    limit: number;
+}
+
+export interface LogLine {
+    time: string;
+    pod: string;
+    container: string;
+    process: string;
+    revision: string;
+    level: string;
+    message: string;
+}
+
+export interface RangeOption {
+    value: string;
+    label: string;
+}

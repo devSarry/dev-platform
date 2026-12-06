@@ -10,6 +10,7 @@ import (
 	"app/gitops"
 	"app/identity"
 	"app/images"
+	"app/observability"
 	"app/provisioning"
 	"app/support/platform"
 )
@@ -19,6 +20,8 @@ type Services struct {
 	GitOps       *gitops.GitOps
 	Registry     images.Registry
 	Status       cluster.StatusReader
+	Logs         observability.Logs
+	Metrics      observability.Metrics
 	Platform     platform.Settings
 	Provisioners provisioning.Set
 }
@@ -30,6 +33,20 @@ func New(env *config.Env, app *laravel.App) Services {
 	}
 
 	settings, err := platform.SettingsFromEnv(env)
+	if err != nil {
+		panic(err)
+	}
+
+	clusterConfig := cluster.ConfigFromEnv(env)
+	logs, err := observability.NewLogs(env.String("LOGS_PROVIDER", "kubernetes"), clusterConfig)
+	if err != nil {
+		panic(err)
+	}
+
+	metrics, err := observability.NewMetrics(
+		env.String("METRICS_PROVIDER", "prometheus"),
+		env.String("METRICS_URL", "http://prometheus.127.0.0.1.sslip.io:8080"),
+	)
 	if err != nil {
 		panic(err)
 	}
@@ -55,7 +72,9 @@ func New(env *config.Env, app *laravel.App) Services {
 		Identity:     provider,
 		GitOps:       git,
 		Registry:     registry,
-		Status:       cluster.New(cluster.ConfigFromEnv(env)),
+		Status:       cluster.New(clusterConfig),
+		Logs:         logs,
+		Metrics:      metrics,
 		Platform:     settings,
 		Provisioners: provisioners,
 	}

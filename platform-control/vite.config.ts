@@ -13,7 +13,7 @@ export default defineConfig({
         printWidth: 120,
         tabWidth: 4,
         singleQuote: true,
-        ignorePatterns: ['**/*.md', 'resources/views/**', 'renderer/testdata/**'],
+        ignorePatterns: ['**/*.md', 'resources/views/**', '**/testdata/**'],
     },
     plugins: lazyPlugins(() => [
         laravel({
