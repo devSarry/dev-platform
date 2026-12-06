@@ -61,7 +61,7 @@ type UpdateSettings struct {
 	Processes []ProcessInput `json:"processes"`
 	Env       []EnvVarInput  `json:"env"`
 	Secrets   []string       `json:"secrets"`
-	Database  string         `json:"database"`
+	Database  *string        `json:"database"`
 }
 
 func (f *UpdateSettings) Rules() validation.Rules {
@@ -69,7 +69,7 @@ func (f *UpdateSettings) Rules() validation.Rules {
 		rule.Field(&f.Processes, rule.Required, rule.Max(20)),
 		rule.Field(&f.Env, rule.Max(100)),
 		rule.Field(&f.Secrets, rule.Max(50), rule.Each(rule.Required, rule.Regex(`^[A-Z][A-Z0-9_]*$`))),
-		rule.Field(&f.Database, rule.In("", "none", "postgres")),
+		rule.Field(&f.Database, rule.When(f.Database != nil, rule.In("", "none", "postgres"))),
 	)
 }
 
@@ -187,7 +187,10 @@ func (f *UpdateSettings) render(application models.Application) (renderer.AppSet
 		settings.Env.Secrets = append(settings.Env.Secrets, secret)
 	}
 
-	database := f.Database
+	database := application.Settings.V.Resources.Database
+	if f.Database != nil {
+		database = *f.Database
+	}
 	if database == "none" {
 		database = ""
 	}

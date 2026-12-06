@@ -344,8 +344,95 @@ func Network(r *web.Request) *web.Response {
 	})
 }
 
+type tenantResourceView struct {
+	ID              int64             `json:"id"`
+	Kind            string            `json:"kind"`
+	Status          string            `json:"status"`
+	Error           *string           `json:"error"`
+	Summary         map[string]string `json:"summary"`
+	ApplicationSlug string            `json:"application_slug"`
+	ApplicationName string            `json:"application_name"`
+	Environment     string            `json:"environment"`
+	Path            string            `json:"path"`
+}
+
 func Resources(r *web.Request) *web.Response {
-	return renderTenantPage(r, "tenants/Resources")
+	tenant, err := tenantFromRoute(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := auth.Authorize(r, models.ViewTenant(tenant)); err != nil {
+		return web.Fail(err)
+	}
+
+	applications, err := model.Query[models.Application]().
+		WhereEq("tenant_id", tenant.ID).
+		OrderBy("name").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	rows := make([]tenantResourceView, 0)
+	for _, application := range applications {
+		environments, err := model.Query[models.Environment]().
+			WhereEq("application_id", application.ID).
+			OrderBy("name").
+			Get(r)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if len(environments) == 0 {
+			continue
+		}
+
+		ids := make([]int64, 0, len(environments))
+		names := make(map[int64]string, len(environments))
+		for _, environment := range environments {
+			ids = append(ids, environment.ID)
+			names[environment.ID] = environment.Name
+		}
+
+		resources, err := model.Query[models.EnvironmentResource]().
+			WhereIn("environment_id", ids).
+			OrderBy("kind").
+			Get(r)
+		if err != nil {
+			return web.Fail(err)
+		}
+
+		for _, resource := range resources {
+			environment := names[resource.EnvironmentID]
+			rows = append(rows, tenantResourceView{
+				ID:              resource.ID,
+				Kind:            string(resource.Kind),
+				Status:          string(resource.Status),
+				Error:           resource.Error,
+				Summary:         resource.Summary.V,
+				ApplicationSlug: application.Slug,
+				ApplicationName: application.Name,
+				Environment:     environment,
+				Path:            "/tenants/" + tenant.Slug + "/apps/" + application.Slug + "/envs/" + environment,
+			})
+		}
+	}
+
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].ApplicationName != rows[j].ApplicationName {
+			return rows[i].ApplicationName < rows[j].ApplicationName
+		}
+		if rows[i].Environment != rows[j].Environment {
+			return rows[i].Environment < rows[j].Environment
+		}
+
+		return models.ResourceKind(rows[i].Kind).Order() < models.ResourceKind(rows[j].Kind).Order()
+	})
+
+	return inertia.Render("tenants/Resources", inertia.Props{
+		"tenant":    newTenantView(tenant),
+		"resources": rows,
+	})
 }
 
 func Usage(r *web.Request) *web.Response {

@@ -24,7 +24,6 @@ interface Application extends ApplicationRef {
         processes: Process[];
         env: EnvVar[];
         secrets: string[];
-        database: string;
     };
 }
 
@@ -57,7 +56,6 @@ export default function Settings({ tenant, application }: Props) {
         processes: application.settings.processes,
         env: application.settings.env,
         secrets: application.settings.secrets,
-        database: application.settings.database || 'none',
     });
 
     const errors = form.errors as Record<string, string | undefined>;
@@ -400,24 +398,6 @@ export default function Settings({ tenant, application }: Props) {
                         </CardContent>
                     </Card>
                 </div>
-
-                <Card className="max-w-sm">
-                    <CardHeader>
-                        <CardTitle>Managed resources</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <Field label="Database" htmlFor="database" error={errors.database}>
-                            <Select
-                                id="database"
-                                value={form.data.database}
-                                onChange={(event) => form.setData('database', event.target.value)}
-                            >
-                                <option value="none">None</option>
-                                <option value="postgres">Postgres</option>
-                            </Select>
-                        </Field>
-                    </CardContent>
-                </Card>
 
                 <CardFooter className="justify-end gap-3 rounded-xl border border-rule bg-surface-raised px-5 py-3">
                     <Link href={base} className="text-sm font-medium text-body hover:text-ink">

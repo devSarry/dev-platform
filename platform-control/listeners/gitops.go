@@ -37,6 +37,12 @@ func SyncTenantOnEnvironmentDeleted(ctx context.Context, e events.EnvironmentDel
 	return queueTenantSync(ctx, e.TenantID, "environment-deleted")
 }
 
+func ProvisionResourceOnResourceRequested(ctx context.Context, e events.ResourceRequested) error {
+	_, err := queue.Dispatch(ctx, jobs.ProvisionResource{ResourceID: e.ResourceID, Action: e.Action})
+
+	return err
+}
+
 func queueTenantSync(ctx context.Context, tenantID int64, reason string) error {
 	_, err := queue.Dispatch(ctx, jobs.SyncTenant{TenantID: tenantID, Reason: reason})
 

@@ -1,6 +1,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     Boxes,
+    ChevronDown,
     CloudUpload,
     Database,
     GitBranch,
@@ -17,6 +18,16 @@ import type { ReactNode } from 'react';
 
 import { DeploymentList } from '../../components/DeploymentList';
 import { DeployDialog } from '../../components/DeployDialog';
+import { ResourceSheet } from '../../components/ResourceSheet';
+import {
+    AddResourceCard,
+    AddResourcePicker,
+    RESOURCE_KINDS,
+    ResourceIcon,
+    ResourceStatus,
+    resourceDetailRows,
+    resourceMeta,
+} from '../../components/resources';
 import { Avatar, EnvSquare } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -27,6 +38,7 @@ import type {
     ApplicationDetail,
     Deployment,
     EnvironmentDetail,
+    EnvironmentResource,
     Process,
     SecretStatus,
     Settings,
@@ -42,8 +54,9 @@ interface Props {
     deployments: Deployment[];
     settings_changed: boolean;
     secret_statuses: SecretStatus[];
+    resources: EnvironmentResource[];
     image_placeholder: string;
-    can: { manage: boolean; deploy: boolean };
+    can: { manage: boolean; deploy: boolean; rotate_resources: boolean };
 }
 
 const runtimeLabels: Record<string, string> = {
@@ -68,17 +81,23 @@ export default function Show({
     deployments,
     settings_changed,
     secret_statuses,
+    resources,
     image_placeholder,
     can,
 }: Props) {
     const { platform } = usePage<SharedProps>().props;
     const [deploying, setDeploying] = useState(false);
+    const [openResource, setOpenResource] = useState<number | null>(null);
     const base = `/tenants/${tenant.slug}/apps/${application.slug}`;
     const envPath = `${base}/envs/${environment.name}`;
     const polling =
         environment.status === 'pending' ||
         environment.status === 'provisioning' ||
         deployments.some((deployment) => ['pending', 'committing', 'syncing'].includes(deployment.status));
+    const resourcePolling = resources.some((resource) => ['provisioning', 'detaching'].includes(resource.status));
+    const attached = new Set(resources.map((resource) => resource.kind));
+    const available = RESOURCE_KINDS.map((meta) => meta.kind).filter((kind) => !attached.has(kind));
+    const selectedResource = resources.find((resource) => resource.id === openResource) ?? null;
 
     useEffect(() => {
         if (!polling) {
@@ -92,13 +111,29 @@ export default function Show({
                 {
                     preserveScroll: true,
                     preserveState: true,
-                    onSuccess: () => router.reload({ only: ['environment', 'deployments'] }),
+                    onSuccess: () => router.reload({ only: ['environment', 'deployments', 'resources'] }),
                 },
             );
         }, 4000);
 
         return () => window.clearInterval(timer);
     }, [polling, envPath]);
+
+    useEffect(() => {
+        if (!resourcePolling) {
+            return;
+        }
+
+        const timer = window.setInterval(() => {
+            router.reload({ only: ['environment', 'deployments', 'resources'] });
+        }, 4000);
+
+        return () => window.clearInterval(timer);
+    }, [resourcePolling]);
+
+    function addResource(kind: string) {
+        router.post(`${envPath}/resources`, { kind }, { preserveScroll: true, preserveState: true });
+    }
     const web = settings.processes.find((process) => process.type === 'web') ?? settings.processes[0];
     const others = settings.processes.filter((process) => process !== web);
     const scaleToZero = environment.scale_to_zero ?? (environment.tier !== 'prod' && environment.tier !== 'staging');
@@ -276,25 +311,34 @@ export default function Show({
                     </GroupPanel>
 
                     <GroupPanel label="Resources" icon={<Database className="size-3.5" />}>
-                        {settings.database === 'postgres' && (
-                            <ResourceCard
-                                icon={<Database className="size-4" />}
-                                title="Database"
-                                qualifier={environment.tier}
-                            >
-                                <CardRow icon={<Database className="size-3.5" />} label="Type">
-                                    Postgres 17
-                                </CardRow>
-                                <CardRow icon={<Server className="size-3.5" />} label="Database">
-                                    <span className="truncate font-mono text-[11px]">
-                                        {tenant.slug}_{application.slug}_{environment.name}
-                                    </span>
-                                </CardRow>
-                                <CardRow icon={<Database className="size-3.5" />} label="Status">
-                                    <StatusDot status="Pending" />
-                                </CardRow>
-                            </ResourceCard>
-                        )}
+                        {resources.map((resource) => {
+                            const meta = resourceMeta(resource.kind);
+
+                            return (
+                                <ResourceCard
+                                    key={resource.id}
+                                    icon={<ResourceIcon kind={resource.kind} className="size-4" />}
+                                    title={meta.title}
+                                    qualifier={resource.kind === 'database' ? environment.name : undefined}
+                                    onClick={() => setOpenResource(resource.id)}
+                                >
+                                    {resourceDetailRows(resource).map((row) => (
+                                        <CardRow
+                                            key={row.label}
+                                            icon={<ResourceIcon kind={resource.kind} className="size-3.5" />}
+                                            label={row.label}
+                                        >
+                                            <span className="truncate font-mono text-[11px]">{row.value}</span>
+                                        </CardRow>
+                                    ))}
+                                    <CardRow icon={<Zap className="size-3.5" />} label="Status">
+                                        <ResourceStatus resource={resource} />
+                                    </CardRow>
+                                </ResourceCard>
+                            );
+                        })}
+
+                        {can.manage && <AddResourceCard available={available} onAdd={addResource} />}
 
                         <ResourceCard icon={<KeyRound className="size-4" />} title="Secrets">
                             <CardRow icon={<KeyRound className="size-3.5" />} label="Source">
@@ -323,14 +367,29 @@ export default function Show({
 
                 <div className="mt-8 flex justify-center">
                     <div className="flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-1.5 shadow-sm">
-                        {[Network, Boxes, Database].map((Icon, index) => (
-                            <span
-                                key={index}
-                                className="flex size-7 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100"
-                            >
-                                <Icon className="size-4" />
+                        <span className="flex size-7 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100">
+                            <Network className="size-4" />
+                        </span>
+                        <span className="flex size-7 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100">
+                            <Boxes className="size-4" />
+                        </span>
+                        {can.manage ? (
+                            <AddResourcePicker
+                                available={available}
+                                onAdd={addResource}
+                                align="right"
+                                trigger={
+                                    <span className="flex h-7 items-center gap-0.5 rounded-md px-1.5 text-zinc-500 hover:bg-zinc-100">
+                                        <Database className="size-4" />
+                                        <ChevronDown className="size-3" />
+                                    </span>
+                                }
+                            />
+                        ) : (
+                            <span className="flex size-7 items-center justify-center rounded-md text-zinc-500">
+                                <Database className="size-4" />
                             </span>
-                        ))}
+                        )}
                     </div>
                 </div>
             </div>
@@ -357,6 +416,15 @@ export default function Show({
                 action={`${envPath}/deployments`}
                 placeholder={image_placeholder}
                 onClose={() => setDeploying(false)}
+            />
+
+            <ResourceSheet
+                resource={selectedResource}
+                environmentName={environment.name}
+                envPath={envPath}
+                canRotate={can.rotate_resources}
+                canDetach={can.manage}
+                onClose={() => setOpenResource(null)}
             />
 
             <div className="mt-8">
@@ -410,23 +478,46 @@ function ResourceCard({
     icon,
     title,
     qualifier,
+    onClick,
     children,
 }: {
     icon: ReactNode;
     title: string;
     qualifier?: string;
+    onClick?: () => void;
     children: ReactNode;
 }) {
-    return (
-        <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm">
+    const content = (
+        <>
             <div className="flex items-center gap-2 border-b border-zinc-200 px-3 py-2.5">
                 <span className="text-zinc-500">{icon}</span>
                 <span className="text-[13px] font-medium text-zinc-900">{title}</span>
                 {qualifier && <span className="text-[13px] text-zinc-500">{qualifier}</span>}
             </div>
             <div className="divide-y divide-zinc-100">{children}</div>
-        </div>
+        </>
     );
+
+    if (onClick) {
+        return (
+            <div
+                role="button"
+                tabIndex={0}
+                onClick={onClick}
+                onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        onClick();
+                    }
+                }}
+                className="block w-full cursor-pointer overflow-hidden rounded-lg border border-zinc-200 bg-white text-left shadow-sm transition-colors hover:border-zinc-300"
+            >
+                {content}
+            </div>
+        );
+    }
+
+    return <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm">{content}</div>;
 }
 
 function CardRow({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {

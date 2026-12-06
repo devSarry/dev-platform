@@ -60,7 +60,23 @@ export interface EnvVar {
 export interface Settings {
     processes: Process[];
     secrets: string[];
-    database: string;
+}
+
+export interface EnvironmentResource {
+    id: number;
+    kind: string;
+    status: string;
+    error: string | null;
+    summary: Record<string, string>;
+    env: { name: string; value: string }[];
+    secret_names: string[];
+}
+
+export interface TenantResource extends EnvironmentResource {
+    application_slug: string;
+    application_name: string;
+    environment: string;
+    path: string;
 }
 
 export interface EnvironmentSummary {

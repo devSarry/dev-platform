@@ -74,6 +74,11 @@ type Environment struct {
 	Image       *Image            `json:"image,omitempty"`
 	Groups      GroupSubjects     `json:"groups,omitempty"`
 	ScaleToZero *bool             `json:"scaleToZero,omitempty"`
+	// ResourceEnv is the non-secret connection settings of every ready
+	// resource attached to the environment.
+	ResourceEnv map[string]string `json:"resourceEnv,omitempty"`
+	// ResourceSecrets names values resources store for the environment.
+	ResourceSecrets []string `json:"resourceSecrets,omitempty"`
 	// SecretsGeneration rolls workloads and forces ESO to resync when secret
 	// values change. It does not wait for the next deployment.
 	SecretsGeneration int `json:"secretsGeneration,omitempty"`

@@ -1,0 +1,51 @@
+{
+  "name": "resdemo",
+  "apps": [
+    {
+      "settings": {
+        "apiVersion": "platform.example.com/v1",
+        "kind": "App",
+        "name": "resourced",
+        "runtime": "python",
+        "processes": {
+          "web": {
+            "type": "web",
+            "port": 8080,
+            "healthCheck": "/healthz"
+          }
+        }
+      },
+      "environments": [
+        {
+          "name": "dev",
+          "tier": "dev",
+          "cluster": "local",
+          "env": {
+            "DJANGO_ALLOWED_HOSTS": "*"
+          },
+          "resourceEnv": {
+            "CACHE_PREFIX": "resdemo-resourced-dev:",
+            "DB_CONNECTION": "pgsql",
+            "DB_DATABASE": "resdemo_resourced_dev",
+            "DB_HOST": "postgres",
+            "DB_PORT": "5432",
+            "DB_USERNAME": "resdemo_resourced_dev",
+            "REDIS_HOST": "valkey",
+            "REDIS_PORT": "6379",
+            "REDIS_USERNAME": "resdemo-resourced-dev"
+          },
+          "resourceSecrets": [
+            "DB_PASSWORD",
+            "DATABASE_URL",
+            "REDIS_PASSWORD",
+            "REDIS_URL"
+          ],
+          "image": {
+            "repository": "localhost:5001/sample/hello-django",
+            "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -53,7 +53,8 @@ type Environment struct {
 	CreatedAt         time.Time                  `json:"created_at"`
 	UpdatedAt         time.Time                  `json:"updated_at"`
 
-	Application *Application `json:"application,omitzero" model:"belongs_to"`
+	Application *Application          `json:"application,omitzero" model:"belongs_to"`
+	Resources   []EnvironmentResource `json:"resources,omitzero" model:"has_many"`
 }
 
 // Namespace returns the Kubernetes namespace for the environment. Load the
