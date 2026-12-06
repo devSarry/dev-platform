@@ -1,6 +1,14 @@
 package renderer
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
+
+const (
+	secretsGenerationAnnotation = "platform.example.com/secrets-generation"
+	forceSyncAnnotation         = "force-sync"
+)
 
 func renderEnvironment(files Files, tenant string, settings AppSettings, environment Environment, formatter SubjectFormatter) error {
 	directory := "apps/" + settings.Name + "/envs/" + environment.Name
@@ -257,13 +265,20 @@ func configObjects(tenant string, settings AppSettings, environment Environment)
 			})
 		}
 
+		metadata := objectMeta{
+			Name:   settings.Name + "-secrets",
+			Labels: appLabels(tenant, settings.Name),
+		}
+		if environment.SecretsGeneration > 0 {
+			metadata.Annotations = map[string]string{
+				forceSyncAnnotation: strconv.Itoa(environment.SecretsGeneration),
+			}
+		}
+
 		objects = append(objects, externalSecretManifest{
 			APIVersion: "external-secrets.io/v1",
 			Kind:       "ExternalSecret",
-			Metadata: objectMeta{
-				Name:   settings.Name + "-secrets",
-				Labels: appLabels(tenant, settings.Name),
-			},
+			Metadata:   metadata,
 			Spec: externalSecretSpec{
 				RefreshInterval: "1m",
 				SecretStoreRef: secretStoreRef{
@@ -298,14 +313,47 @@ func appOverlay(settings AppSettings, environment Environment, namespace string)
 
 	for _, name := range sortedKeys(settings.Processes) {
 		process := settings.Processes[name]
-		if process.Type != "web" && process.Type != "handler" {
-			continue
+		switch process.Type {
+		case "web", "handler":
+			annotations := knativeAnnotations(process, environment.Tier, environment.ScaleToZero)
+			if environment.SecretsGeneration > 0 {
+				annotations[secretsGenerationAnnotation] = strconv.Itoa(environment.SecretsGeneration)
+			}
+			overlay.Patches = append(overlay.Patches, autoscalingPatch(knativeServiceName(settings.Name, name), annotations))
+		case "worker":
+			if environment.SecretsGeneration == 0 {
+				continue
+			}
+			overlay.Patches = append(overlay.Patches, templateAnnotationPatch(
+				patchTarget{Group: "apps", Version: "v1", Kind: "Deployment", Name: settings.Name + "-" + name},
+				"/spec/template/metadata/annotations",
+				environment.SecretsGeneration,
+			))
+		case "job":
+			if environment.SecretsGeneration == 0 || (process.Trigger != nil && process.Trigger.PreDeploy) {
+				continue
+			}
+			overlay.Patches = append(overlay.Patches, templateAnnotationPatch(
+				patchTarget{Group: "sinks.knative.dev", Version: "v1alpha1", Kind: "JobSink", Name: settings.Name + "-" + name},
+				"/spec/job/spec/template/metadata/annotations",
+				environment.SecretsGeneration,
+			))
 		}
-		annotations := knativeAnnotations(process, environment.Tier, environment.ScaleToZero)
-		overlay.Patches = append(overlay.Patches, autoscalingPatch(knativeServiceName(settings.Name, name), annotations))
 	}
 
 	return document(overlay)
+}
+
+func templateAnnotationPatch(target patchTarget, path string, generation int) kustomizationPatch {
+	return kustomizationPatch{
+		Target: target,
+		Patch: strings.Join([]string{
+			"- op: add",
+			"  path: " + path,
+			"  value:",
+			"    " + secretsGenerationAnnotation + ": " + strconv.Quote(strconv.Itoa(generation)),
+		}, "\n"),
+	}
 }
 
 func preDeployOverlay(settings AppSettings, environment Environment, namespace string) ([]byte, error) {

@@ -130,6 +130,40 @@ func TestSyncTenantJobWritesTheDeployRepository(t *testing.T) {
 	}
 }
 
+func TestSyncKeepsTheClusterPathWhenTheLastEnvironmentIsRemoved(t *testing.T) {
+	client := tests.New(t)
+	tenant := client.Create(factories.Tenant, func(tenant *models.Tenant) {
+		tenant.Slug = "r1demo"
+	})
+	client.Create(factories.Application.For("tenant", tenant), func(application *models.Application) {
+		application.Slug = "greeter"
+		application.Settings = db.NewJSON(renderer.AppSettings{
+			APIVersion: renderer.AppAPIVersion,
+			Kind:       renderer.AppKind,
+			Name:       "greeter",
+			Runtime:    "python",
+			Processes: map[string]renderer.Process{
+				"web": {Type: "web", Port: 8080},
+			},
+		})
+	})
+
+	root := t.TempDir()
+	git := gitops.NewWithHost(
+		gitops.Config{Enabled: true},
+		gitops.NewFakeHost(root),
+		services.From(client.Context()).Platform,
+	)
+	services.From(client.Context()).GitOps = git
+
+	client.Attempt(jobs.SyncTenant{TenantID: tenant.ID, Reason: "test"}).AssertSucceeded()
+
+	content := bareShow(t, filepath.Join(root, "r1demo-deploy.git"), "clusters/local/kustomization.yaml")
+	if !strings.Contains(content, "resources: []") {
+		t.Fatalf("empty cluster Kustomization should keep Flux's path present:\n%s", content)
+	}
+}
+
 func bareShow(t *testing.T, bare, path string) string {
 	t.Helper()
 

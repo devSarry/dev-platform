@@ -3,6 +3,7 @@ export { Badge, type BadgeProps, type BadgeTone } from './Badge';
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './Button';
 export { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './Card';
 export { Table, Td, Th, Tr } from './Table';
+export { Sheet } from './Sheet';
 export { cx } from './cx';
 export {
     Checkbox,

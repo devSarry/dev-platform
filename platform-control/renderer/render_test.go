@@ -206,6 +206,61 @@ func TestKnativeAnnotations(t *testing.T) {
 	}
 }
 
+func TestSecretsGenerationRollsWorkloadsAndForcesExternalSecretSync(t *testing.T) {
+	tenant := Tenant{
+		Name: "payments",
+		Apps: []TenantApp{{
+			Settings: AppSettings{
+				Name:    "payments-api",
+				Runtime: "go",
+				Processes: map[string]Process{
+					"web":    {Type: "web"},
+					"sync":   {Type: "worker"},
+					"report": {Type: "job", Trigger: &Trigger{Cron: "0 2 * * *"}},
+				},
+				Env: EnvSettings{Secrets: []string{"STRIPE_API_KEY"}},
+			},
+			Environments: []Environment{{
+				Name:              "dev",
+				Tier:              "dev",
+				Cluster:           "local",
+				SecretsGeneration: 4,
+				Image:             &Image{Repository: "ghcr.io/platform/payments-api", Digest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+			}},
+		}},
+	}
+
+	files, err := RenderTenant(tenant, Options{SubjectFormatter: LocalSubjects})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	config := string(files["apps/payments-api/envs/dev/infra/config.yaml"])
+	for _, want := range []string{"force-sync: \"4\"", "property: STRIPE_API_KEY"} {
+		if !strings.Contains(config, want) {
+			t.Errorf("ExternalSecret is missing %q:\n%s", want, config)
+		}
+	}
+
+	overlay := kustomizationFile{}
+	if err := yaml.Unmarshal(files["apps/payments-api/envs/dev/kustomization.yaml"], &overlay); err != nil {
+		t.Fatal(err)
+	}
+
+	targets := map[string]string{}
+	for _, patch := range overlay.Patches {
+		if !strings.Contains(patch.Patch, secretsGenerationAnnotation+": \"4\"") {
+			continue
+		}
+		targets[patch.Target.Kind+"."+patch.Target.Name] = patch.Patch
+	}
+	for _, want := range []string{"Service.payments-api", "Deployment.payments-api-sync", "JobSink.payments-api-report"} {
+		if _, ok := targets[want]; !ok {
+			t.Errorf("no secrets-generation patch for %s", want)
+		}
+	}
+}
+
 func TestEventTriggersUseBroker(t *testing.T) {
 	tenant := Tenant{
 		Name: "events",

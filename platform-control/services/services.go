@@ -12,6 +12,7 @@ import (
 	"app/images"
 	"app/observability"
 	"app/provisioning"
+	"app/secrets"
 	"app/support/platform"
 )
 
@@ -22,6 +23,7 @@ type Services struct {
 	Status       cluster.StatusReader
 	Logs         observability.Logs
 	Metrics      observability.Metrics
+	Secrets      secrets.Store
 	Platform     platform.Settings
 	Provisioners provisioning.Set
 }
@@ -68,6 +70,11 @@ func New(env *config.Env, app *laravel.App) Services {
 		panic(err)
 	}
 
+	secretStore, err := secrets.New(secrets.ConfigFromEnv(env))
+	if err != nil {
+		panic(err)
+	}
+
 	return Services{
 		Identity:     provider,
 		GitOps:       git,
@@ -75,6 +82,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		Status:       cluster.New(clusterConfig),
 		Logs:         logs,
 		Metrics:      metrics,
+		Secrets:      secretStore,
 		Platform:     settings,
 		Provisioners: provisioners,
 	}

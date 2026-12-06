@@ -82,6 +82,7 @@
           "env": {
             "LOG_LEVEL": "debug"
           },
+          "secretsGeneration": 3,
           "image": {
             "repository": "ghcr.io/platform/payments-api",
             "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

@@ -117,6 +117,9 @@ func (g *GitOps) syncTenantRepositoryMessage(ctx context.Context, slug string, t
 	if err != nil {
 		return Result{}, err
 	}
+	if err := ensureClusterKustomization(files, g.settings.Cluster); err != nil {
+		return Result{}, err
+	}
 	repository, err := g.host.EnsureRepository(ctx, tenantRepo(slug))
 	if err != nil {
 		return Result{}, err
@@ -274,6 +277,27 @@ func kustomizationContent(resources []string) ([]byte, error) {
 	}
 
 	return append(append([]byte{}, headerBytes...), body...), nil
+}
+
+// ensureClusterKustomization keeps the tenant's cluster path present when the
+// last environment is removed. Flux cannot prune a path that no longer exists.
+func ensureClusterKustomization(files renderer.Files, cluster string) error {
+	if strings.TrimSpace(cluster) == "" {
+		return nil
+	}
+
+	path := "clusters/" + cluster + "/kustomization.yaml"
+	if _, exists := files[path]; exists {
+		return nil
+	}
+
+	content, err := kustomizationContent(nil)
+	if err != nil {
+		return err
+	}
+	files[path] = content
+
+	return nil
 }
 
 func markEnvironmentsProvisioning(ctx context.Context, tenantID int64, slug, commit string) error {

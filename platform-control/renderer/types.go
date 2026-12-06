@@ -74,6 +74,9 @@ type Environment struct {
 	Image       *Image            `json:"image,omitempty"`
 	Groups      GroupSubjects     `json:"groups,omitempty"`
 	ScaleToZero *bool             `json:"scaleToZero,omitempty"`
+	// SecretsGeneration rolls workloads and forces ESO to resync when secret
+	// values change. It does not wait for the next deployment.
+	SecretsGeneration int `json:"secretsGeneration,omitempty"`
 }
 
 // Image pins a container image by digest.

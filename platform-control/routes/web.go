@@ -14,7 +14,9 @@ import (
 	"app/handlers/deployments"
 	"app/handlers/environments"
 	"app/handlers/envmonitoring"
+	"app/handlers/envsecrets"
 	"app/handlers/envstatus"
+	"app/handlers/envvariables"
 	"app/handlers/manifests"
 	"app/handlers/oidc"
 	"app/handlers/sessions"
@@ -61,6 +63,15 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/tenants/{tenant:slug}/apps/{app:slug}/envs", environments.Store).Name("environments.store")
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}", environments.Show).Name("environments.show")
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings", environments.Edit).Name("environments.settings")
+		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/variables", envvariables.Index).Name("environments.variables")
+		route.Put("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/variables", envvariables.Update)
+		route.Post("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/secrets", envsecrets.Store)
+		route.Put("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/secrets/{secret}", envsecrets.Update)
+		route.Delete("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/secrets/{secret}", envsecrets.Destroy)
+		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/deployments", environments.SettingsDeployments)
+		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/network", environments.SettingsNetwork)
+		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/preview-environments", environments.SettingsPreview)
+		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/application", environments.SettingsApplication)
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/deployments", deployments.Index).Name("environments.deployments")
 		route.Post("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/deployments", deployments.Store).Name("deployments.store")
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/monitoring", envmonitoring.Show).Name("environments.monitoring")

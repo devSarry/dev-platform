@@ -23,6 +23,7 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"OTEL_SDK_DISABLED":    "true",
 			"QUEUE_CONNECTION":     "sync",
 			"SEARCH_ENGINE":        "database",
+			"SECRETS_PROVIDER":     "memory",
 			"SESSION_DRIVER":       "memory",
 			"SMS_SENDER":           "log",
 			"WORKFLOW_STORE":       "memory",

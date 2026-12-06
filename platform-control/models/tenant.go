@@ -104,6 +104,16 @@ func (u *User) CanEditApplicationSettings(t Tenant) bool {
 	return u.HasRole(t, RoleOwner) || u.HasRole(t, RoleDeveloper)
 }
 
+// CanManageSecrets lets owners and developers change secrets outside prod.
+// Prod secrets need the owner or prod-deployer role, like deployments.
+func (u *User) CanManageSecrets(t Tenant, e Environment) bool {
+	if e.Tier == TierProd {
+		return u.HasRole(t, RoleOwner) || u.HasRole(t, RoleProdDeployer)
+	}
+
+	return u.HasRole(t, RoleOwner) || u.HasRole(t, RoleDeveloper)
+}
+
 func (u *User) IsPlatformAdmin() bool {
 	return u.HasGroup(PlatformAdminGroup)
 }
@@ -147,6 +157,12 @@ func EditOverrides(t Tenant) auth.Ability[User] {
 func EditApplicationSettings(t Tenant) auth.Ability[User] {
 	return func(_ context.Context, u *User) error {
 		return auth.Allow(u.CanEditApplicationSettings(t))
+	}
+}
+
+func ManageEnvironmentSecrets(t Tenant, e Environment) auth.Ability[User] {
+	return func(_ context.Context, u *User) error {
+		return auth.Allow(u.CanManageSecrets(t, e))
 	}
 }
 

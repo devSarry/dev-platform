@@ -42,6 +42,9 @@ func Options() laravel.Options {
 		},
 		Views: resources.Views,
 
+		// Secret values must never reach the session as old input...
+		Errors: web.Errors{DontFlash: []string{"value"}},
+
 		Drivers:    []db.Driver{postgres.Driver},
 		Migrations: migrations.All,
 		Schema:     schema.Dumps,

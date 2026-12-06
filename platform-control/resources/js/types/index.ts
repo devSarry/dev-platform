@@ -76,6 +76,16 @@ export interface EnvironmentSummary {
     scale_to_zero: boolean | null;
 }
 
+export interface SecretStatus {
+    name: string;
+    set: boolean;
+}
+
+export interface SecretRow extends SecretStatus {
+    updated_at: string | null;
+    updated_by: string;
+}
+
 export interface Deployment {
     id: number;
     status: string;
@@ -108,6 +118,7 @@ export interface DeploymentPagination {
 export interface EnvironmentDetail extends EnvironmentSummary {
     cluster: string;
     env: EnvVar[];
+    secrets_generation?: number;
 }
 
 export interface SharedProps {
