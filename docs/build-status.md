@@ -35,7 +35,7 @@ Each wave-1+ agent works in its own git worktree (`~/.local/share/opencode/workt
 | R3 | Add resource UI + attach/detach end to end | 2 | — | planned | | |
 | C1 | App cluster settings drawer (compute presets, sleep-after, wake-up, scheduler, processes, cost) | 2 | — | planned | | |
 | A1 | Team-managed alerts + notification channels (Slack, email): PrometheusRule/Alertmanager or Cloud Monitoring | 2 | — | planned | | |
-| T1 | Tenant Overview tab (environments table with requests/errors, alerts, active previews) | 2 | — | planned | | |
+| T1 | Tenant Overview tab (environments table with requests/errors, alerts, active previews) | 2 | `ses_db53c285effe2ffvckH6QvG79u` | running (worktree wave2/t1-tenant-overview) | | |
 | E1 | Edge network drawer (response rules, firewall, cache) + custom domains | 3 | — | planned | | |
 | X1 | Commands tab (one-off commands via JobSink) | 3 | — | planned | | |
 | O1 | Create-application wizard: import repo / use template, framework detection | 4 | — | planned | | |
