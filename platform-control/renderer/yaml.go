@@ -265,6 +265,23 @@ type quotaSpec struct {
 	Hard map[string]string `yaml:"hard"`
 }
 
+type limitRangeManifest struct {
+	APIVersion string         `yaml:"apiVersion"`
+	Kind       string         `yaml:"kind"`
+	Metadata   objectMeta     `yaml:"metadata"`
+	Spec       limitRangeSpec `yaml:"spec"`
+}
+
+type limitRangeSpec struct {
+	Limits []limitRangeItem `yaml:"limits"`
+}
+
+type limitRangeItem struct {
+	Type           string       `yaml:"type"`
+	Default        resourceList `yaml:"default"`
+	DefaultRequest resourceList `yaml:"defaultRequest"`
+}
+
 type networkPolicyManifest struct {
 	APIVersion string            `yaml:"apiVersion"`
 	Kind       string            `yaml:"kind"`

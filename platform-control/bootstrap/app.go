@@ -22,12 +22,7 @@ import (
 	"app/resources"
 	"app/routes"
 	"app/services"
-	"app/support/platform"
 )
-
-func configure(_ *config.Config, env *config.Env) {
-	platform.Configure(env)
-}
 
 func Options() laravel.Options {
 	return laravel.Options{
@@ -46,8 +41,6 @@ func Options() laravel.Options {
 			})
 		},
 		Views: resources.Views,
-
-		Configure: configure,
 
 		Drivers:    []db.Driver{postgres.Driver},
 		Migrations: migrations.All,
@@ -101,9 +94,9 @@ func share(r *web.Request) (inertia.Props, error) {
 		"nav.envs":     []navEnv{},
 		"nav.env":      nil,
 		"platform": map[string]string{
-			"domainSuffix": platform.Current().DomainSuffix,
-			"cluster":      platform.Current().Cluster,
-			"secretStore":  platform.Current().SecretStoreName,
+			"domainSuffix": services.From(r).Platform.DomainSuffix,
+			"cluster":      services.From(r).Platform.Cluster,
+			"secretStore":  services.From(r).Platform.SecretStoreName,
 		},
 	}
 

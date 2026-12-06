@@ -10,6 +10,7 @@ import (
 	"app/gitops"
 	"app/identity"
 	"app/images"
+	"app/support/platform"
 )
 
 type Services struct {
@@ -17,6 +18,7 @@ type Services struct {
 	GitOps   *gitops.GitOps
 	Registry images.Registry
 	Status   cluster.StatusReader
+	Platform platform.Settings
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -25,12 +27,19 @@ func New(env *config.Env, app *laravel.App) Services {
 		panic(err)
 	}
 
-	git, err := gitops.New(gitops.ConfigFromEnv(env))
+	settings, err := platform.SettingsFromEnv(env)
 	if err != nil {
 		panic(err)
 	}
 
-	registry, err := images.New(images.ConfigFromEnv(env))
+	git, err := gitops.New(gitops.ConfigFromEnv(env), settings)
+	if err != nil {
+		panic(err)
+	}
+
+	registryConfig := images.ConfigFromEnv(env)
+	registryConfig.Host = settings.RegistryHost
+	registry, err := images.New(registryConfig)
 	if err != nil {
 		panic(err)
 	}
@@ -40,6 +49,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		GitOps:   git,
 		Registry: registry,
 		Status:   cluster.New(cluster.ConfigFromEnv(env)),
+		Platform: settings,
 	}
 }
 

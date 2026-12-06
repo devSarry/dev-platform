@@ -12,6 +12,7 @@ import (
 	"app/actions"
 	"app/models"
 	"app/renderer"
+	"app/services"
 )
 
 type File struct {
@@ -39,7 +40,7 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	rendered, err := renderer.RenderTenant(input, actions.RenderOptions(r))
+	rendered, err := renderer.RenderTenant(input, actions.RenderOptions(services.From(r).Platform))
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -112,7 +113,7 @@ func ShowEnvironment(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	rendered, err := renderer.RenderTenant(input, actions.RenderOptions(r))
+	rendered, err := renderer.RenderTenant(input, actions.RenderOptions(services.From(r).Platform))
 	if err != nil {
 		return web.Fail(err)
 	}

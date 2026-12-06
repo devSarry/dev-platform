@@ -10,10 +10,10 @@ import (
 	"app/support/platform"
 )
 
-// RenderOptions returns the render options the current deployment needs, such
-// as how RBAC group subjects are spelled.
-func RenderOptions(context.Context) renderer.Options {
-	return renderer.Options{SubjectFormatter: platform.Current().SubjectFormatter()}
+// RenderOptions returns the render options the deployment needs, such as how
+// RBAC group subjects are spelled.
+func RenderOptions(settings platform.Settings) renderer.Options {
+	return renderer.Options{SubjectFormatter: settings.SubjectFormatter()}
 }
 
 // RenderInput builds the renderer's tenant document from the database. An

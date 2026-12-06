@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 
-	"app/renderer"
+	"app/support/platform"
 )
 
 // ErrDisabled reports a sync attempted while GITOPS_ENABLED is false.
@@ -16,30 +16,25 @@ const platformTenantsRepo = "platform-tenants"
 
 // GitOps coordinates rendering with the configured deploy-repository host.
 type GitOps struct {
-	config    Config
-	host      Host
-	formatter renderer.SubjectFormatter
+	config   Config
+	host     Host
+	settings platform.Settings
 }
 
 // New builds the GitOps service from cfg, selecting the host adapter.
-func New(cfg Config) (*GitOps, error) {
+func New(cfg Config, settings platform.Settings) (*GitOps, error) {
 	host, err := NewHost(cfg)
 	if err != nil {
 		return nil, err
 	}
 
-	return NewWithHost(cfg, host)
+	return NewWithHost(cfg, host, settings), nil
 }
 
 // NewWithHost builds the GitOps service with an explicit host, such as
 // FakeHost in tests.
-func NewWithHost(cfg Config, host Host) (*GitOps, error) {
-	formatter, err := cfg.subjectFormatter()
-	if err != nil {
-		return nil, err
-	}
-
-	return &GitOps{config: cfg, host: host, formatter: formatter}, nil
+func NewWithHost(cfg Config, host Host, settings platform.Settings) *GitOps {
+	return &GitOps{config: cfg, host: host, settings: settings}
 }
 
 // Enabled reports whether GitOps is turned on.

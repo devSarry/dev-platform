@@ -94,13 +94,11 @@ func TestSyncTenantJobWritesTheDeployRepository(t *testing.T) {
 	environment := client.Create(factories.Environment.For("application", application))
 
 	root := t.TempDir()
-	git, err := gitops.NewWithHost(
-		gitops.Config{Enabled: true, Cluster: "local", Subjects: "local"},
+	git := gitops.NewWithHost(
+		gitops.Config{Enabled: true},
 		gitops.NewFakeHost(root),
+		services.From(client.Context()).Platform,
 	)
-	if err != nil {
-		t.Fatal(err)
-	}
 	services.From(client.Context()).GitOps = git
 
 	client.Attempt(jobs.SyncTenant{TenantID: tenant.ID, Reason: "test"}).AssertSucceeded()

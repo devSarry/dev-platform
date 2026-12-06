@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"app/renderer"
+	"app/support/platform"
 )
 
 func TestSyncTenantWritesManifestsAndOverridesScaffold(t *testing.T) {
@@ -206,7 +207,6 @@ func TestForgejoHostEnsuresRepository(t *testing.T) {
 		Provider:       "forgejo",
 		APIURL:         server.URL,
 		Org:            "platform",
-		Cluster:        "local",
 		Username:       "platform-bot",
 		Password:       "super-secret",
 		ClusterBaseURL: "http://forgejo:3000",
@@ -239,32 +239,6 @@ func TestForgejoHostEnsuresRepository(t *testing.T) {
 func TestNewHostRejectsUnknownProvider(t *testing.T) {
 	if _, err := NewHost(Config{Provider: "bitbucket"}); err == nil {
 		t.Fatal("expected an unknown provider to fail")
-	}
-}
-
-func TestConfigSelectsTheSubjectFormatter(t *testing.T) {
-	local, err := Config{Subjects: "local"}.subjectFormatter()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if subject := local("plat-payments-owner"); subject.Kind != "Group" || subject.Name != "plat-payments-owner" {
-		t.Fatalf("unexpected local subject %+v", subject)
-	}
-
-	workforce, err := Config{Subjects: "workforce", WorkforcePool: "pool-1"}.subjectFormatter()
-	if err != nil {
-		t.Fatal(err)
-	}
-	subject := workforce("plat-payments-owner")
-	if !strings.Contains(subject.Name, "workforcePools/pool-1/group/plat-payments-owner") {
-		t.Fatalf("unexpected workforce subject %+v", subject)
-	}
-
-	if _, err := (Config{Subjects: "workforce"}).subjectFormatter(); err == nil {
-		t.Fatal("expected a missing pool to fail")
-	}
-	if _, err := (Config{Subjects: "other"}).subjectFormatter(); err == nil {
-		t.Fatal("expected an unknown subject format to fail")
 	}
 }
 
@@ -305,9 +279,9 @@ func TestPlatformTenantsFilesUseHostClusterURLs(t *testing.T) {
 
 func testClient(root string) *GitOps {
 	return &GitOps{
-		config:    Config{Enabled: true, Org: "platform", Cluster: "local"},
-		host:      NewFakeHost(root),
-		formatter: renderer.LocalSubjects,
+		config:   Config{Enabled: true, Org: "platform"},
+		host:     NewFakeHost(root),
+		settings: platform.Settings{Cluster: "local", RBACSubjects: "local"},
 	}
 }
 

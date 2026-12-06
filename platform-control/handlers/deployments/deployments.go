@@ -71,7 +71,7 @@ func Index(r *web.Request) *web.Response {
 		"can": map[string]bool{
 			"deploy": models.CurrentUser(r).CanDeployTo(tenant, environment),
 		},
-		"image_placeholder": Placeholder(application),
+		"image_placeholder": Placeholder(application, services.From(r).Platform),
 	})
 }
 
@@ -166,9 +166,7 @@ func nullable(value string) *string {
 }
 
 // Placeholder is the image reference hint shown in the deploy dialog.
-func Placeholder(application models.Application) string {
-	settings := platform.Current()
-
+func Placeholder(application models.Application, settings platform.Settings) string {
 	return settings.RegistryHost + "/" + settings.RegistryExampleOrg + "/" + application.Slug + ":<tag>"
 }
 

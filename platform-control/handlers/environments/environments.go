@@ -17,7 +17,7 @@ import (
 	deploymentdata "app/handlers/deployments"
 	"app/models"
 	"app/renderer"
-	"app/support/platform"
+	"app/services"
 )
 
 type EnvVar struct {
@@ -91,7 +91,7 @@ func Store(r *web.Request) *web.Response {
 		ApplicationID: application.ID,
 		Name:          form.Name,
 		Tier:          tier,
-		Cluster:       platform.Current().Cluster,
+		Cluster:       services.From(r).Platform.Cluster,
 		Env:           db.NewJSON(plainEnv(form.Env)),
 		DeployTrigger: models.DeployTrigger(form.DeployTrigger),
 		ScaleToZero:   scaleToZero(tier, form.ScaleToZero),
@@ -143,7 +143,7 @@ func Show(r *web.Request) *web.Response {
 		"environment":       newEnvironmentView(tenant, application, environment),
 		"deployments":       deploymentdata.Views(application, deployments),
 		"settings_changed":  settingsChanged,
-		"image_placeholder": deploymentdata.Placeholder(application),
+		"image_placeholder": deploymentdata.Placeholder(application, services.From(r).Platform),
 		"can": map[string]bool{
 			"manage": models.CurrentUser(r).CanManageEnvironments(tenant),
 			"deploy": models.CurrentUser(r).CanDeployTo(tenant, environment),

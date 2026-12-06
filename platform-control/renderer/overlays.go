@@ -37,6 +37,7 @@ func renderEnvironment(files Files, tenant string, settings AppSettings, environ
 
 	policyContent, err := document(
 		resourceQuota(settings.Name, environment.Tier),
+		limitRange(settings.Name, environment.Tier),
 		defaultDenyNetworkPolicy(settings.Name),
 	)
 	if err != nil {
@@ -150,13 +151,17 @@ func roleBindingObjects(tenant string, environment Environment, formatter Subjec
 
 func resourceQuota(app, tier string) resourceQuotaManifest {
 	hard := map[string]string{
-		"requests.cpu": "2",
-		"pods":         "20",
+		"requests.cpu":    "2",
+		"requests.memory": "4Gi",
+		"limits.memory":   "8Gi",
+		"pods":            "20",
 	}
 	if tier == "preview" {
 		hard = map[string]string{
-			"requests.cpu": "1",
-			"pods":         "10",
+			"requests.cpu":    "1",
+			"requests.memory": "2Gi",
+			"limits.memory":   "4Gi",
+			"pods":            "10",
 		}
 	}
 
@@ -165,6 +170,26 @@ func resourceQuota(app, tier string) resourceQuotaManifest {
 		Kind:       "ResourceQuota",
 		Metadata:   objectMeta{Name: app + "-quota"},
 		Spec:       quotaSpec{Hard: hard},
+	}
+}
+
+func limitRange(app, tier string) limitRangeManifest {
+	memory := "256Mi"
+	if tier == "preview" {
+		memory = "128Mi"
+	}
+
+	return limitRangeManifest{
+		APIVersion: "v1",
+		Kind:       "LimitRange",
+		Metadata:   objectMeta{Name: app + "-defaults"},
+		Spec: limitRangeSpec{
+			Limits: []limitRangeItem{{
+				Type:           "Container",
+				Default:        resourceList{Memory: memory},
+				DefaultRequest: resourceList{CPU: "25m", Memory: "64Mi"},
+			}},
+		},
 	}
 }
 

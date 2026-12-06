@@ -37,7 +37,6 @@ func ConfigFromEnv(env *config.Env) Config {
 	return Config{
 		Provider: env.String("IMAGE_REGISTRY", "oci"),
 		URL:      env.String("IMAGE_REGISTRY_URL", "http://127.0.0.1:5001"),
-		Host:     env.String("IMAGE_REGISTRY_HOST", "localhost:5001"),
 	}
 }
 

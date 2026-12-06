@@ -79,7 +79,7 @@ func (g *GitOps) SyncPlatformTenants(ctx context.Context, reason string) (Result
 		entries = append(entries, tenantRepository{Slug: tenant.Slug, Repository: repository})
 	}
 
-	files, err := platformTenantsFiles(entries, g.config.Cluster)
+	files, err := platformTenantsFiles(entries, g.settings.Cluster)
 	if err != nil {
 		return Result{}, err
 	}
@@ -113,7 +113,7 @@ func (g *GitOps) syncTenantRepository(ctx context.Context, slug string, tenant r
 }
 
 func (g *GitOps) syncTenantRepositoryMessage(ctx context.Context, slug string, tenant renderer.Tenant, reason, message string) (Result, error) {
-	files, err := renderer.RenderTenant(tenant, actions.RenderOptions(ctx))
+	files, err := renderer.RenderTenant(tenant, actions.RenderOptions(g.settings))
 	if err != nil {
 		return Result{}, err
 	}
