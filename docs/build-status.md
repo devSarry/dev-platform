@@ -30,7 +30,7 @@ Each wave-1+ agent works in its own git worktree (`~/.local/share/opencode/workt
 | # | Task | Wave | Agent session | Status | Review | Commit |
 | --- | --- | --- | --- | --- | --- | --- |
 | R1 | `secrets.Store` port (k8s Secrets locally) + env Variables/Secrets UI, secrets-generation rollout | 1 | `ses_db568dd27ffePMnhxC8YqtqvzA` | running | | |
-| R2 | Provisioner ports + local adapters (Postgres, Valkey ACL, fake-gcs, Mailpit) + Config Connector manifest adapters | 1 | `ses_db56870e1ffeYI9fdnHvBH0rEP` | running | | |
+| R2 | Provisioner ports + local adapters (Postgres, Valkey ACL, fake-gcs, Mailpit) + Config Connector manifest adapters | 1 | `ses_db56870e1ffeYI9fdnHvBH0rEP` | done | tests re-run (live Compose integration incl. isolation + rotation); SQL quoting reviewed; note: Provision re-issues credentials each call — R3 must persist secrets every time | `8d59b58` (merged `7ea1420`) |
 | M1 | Monitoring tab: logs + metrics (PromQL), local Prometheus Operator + Alertmanager via Flux | 1 | `ses_db567f5d0ffeO3txdU2BvgMIA5` | running | | |
 | R3 | Add resource UI + attach/detach end to end | 2 | — | planned | | |
 | C1 | App cluster settings drawer (compute presets, sleep-after, wake-up, scheduler, processes, cost) | 2 | — | planned | | |
