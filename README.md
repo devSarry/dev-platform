@@ -1,5 +1,12 @@
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
+## Local demo
+
+This repository is a developer-platform monorepo. To run the platform locally
+(Podman Compose + kind + Flux + Knative + the Laravel for Go control plane) and
+walk through the portal, follow [docs/local-demo.md](docs/local-demo.md). For a
+hands-off check of the whole path, run `make local-e2e` after the stack is up.
+
 ## About Laravel
 
 Laravel for Go is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
