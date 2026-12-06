@@ -13,6 +13,7 @@ import (
 	"app/handlers/dashboard"
 	"app/handlers/deployments"
 	"app/handlers/environments"
+	"app/handlers/envmonitoring"
 	"app/handlers/envstatus"
 	"app/handlers/manifests"
 	"app/handlers/oidc"
@@ -54,6 +55,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings", environments.Edit).Name("environments.settings")
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/deployments", deployments.Index).Name("environments.deployments")
 		route.Post("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/deployments", deployments.Store).Name("deployments.store")
+		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/monitoring", envmonitoring.Show).Name("environments.monitoring")
+		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/monitoring/requests", envmonitoring.Requests).Name("environments.monitoring.requests")
+		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/monitoring/metrics", envmonitoring.Metrics).Name("environments.monitoring.metrics")
+		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/monitoring/logs", envmonitoring.Logs).Name("environments.monitoring.logs")
 		route.Post("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/status", envstatus.Store).Name("environments.status")
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/manifests", manifests.ShowEnvironment).Name("environments.manifests")
 		route.Put("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}", environments.Update).Name("environments.update")

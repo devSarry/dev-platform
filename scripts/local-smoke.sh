@@ -23,6 +23,8 @@ for ks in \
   infra-knative-eventing \
   infra-eso \
   infra-eso-store \
+  infra-monitoring \
+  infra-monitoring-scrapes \
   platform-tenants \
   tenant-sandbox \
   sandbox-echo-dev; do
@@ -53,7 +55,13 @@ echo "  Response from http://${HOST}:8080/ -> ${RESP}"
 echo "$RESP" | grep -q "hello-from-local-eso"
 echo "  [ok] Gateway API -> Knative Serving -> ESO secret injection verified!"
 
-echo "==> 6. Verifying scale-to-zero and cold-start wake"
+echo "==> 6. Verifying monitoring endpoints through Envoy Gateway"
+curl -fsS --retry 10 --retry-delay 2 "http://prometheus.127.0.0.1.sslip.io:8080/-/ready" >/dev/null
+echo "  [ok] Prometheus ready"
+curl -fsS --retry 10 --retry-delay 2 "http://alertmanager.127.0.0.1.sslip.io:8080/-/ready" >/dev/null
+echo "  [ok] Alertmanager ready"
+
+echo "==> 7. Verifying scale-to-zero and cold-start wake"
 echo "  Waiting for echo pods to scale to 0 (up to 90s)..."
 SCALED_TO_ZERO=false
 for i in $(seq 1 45); do

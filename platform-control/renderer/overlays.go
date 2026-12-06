@@ -214,6 +214,7 @@ func defaultDenyNetworkPolicy(app string) networkPolicyManifest {
 					namespacePeer("knative-serving"),
 					namespacePeer("envoy-gateway-system"),
 					namespacePeer("knative-eventing"),
+					namespacePeer("observability"),
 					{PodSelector: &labelSelector{}},
 				},
 			}},

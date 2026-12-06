@@ -101,15 +101,21 @@ func (k *kubeReader) dynamic() (dynamic.Interface, error) {
 }
 
 func (k *kubeReader) restConfig() (*rest.Config, error) {
-	if k.config.InCluster {
+	return k.config.RESTConfig()
+}
+
+// RESTConfig builds the Kubernetes client configuration the read-only adapters
+// use.
+func (c Config) RESTConfig() (*rest.Config, error) {
+	if c.InCluster {
 		return rest.InClusterConfig()
 	}
 
 	rules := clientcmd.NewDefaultClientConfigLoadingRules()
-	if k.config.Kubeconfig != "" {
-		rules.ExplicitPath = k.config.Kubeconfig
+	if c.Kubeconfig != "" {
+		rules.ExplicitPath = c.Kubeconfig
 	}
-	overrides := &clientcmd.ConfigOverrides{CurrentContext: k.config.Context}
+	overrides := &clientcmd.ConfigOverrides{CurrentContext: c.Context}
 
 	return clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, overrides).ClientConfig()
 }

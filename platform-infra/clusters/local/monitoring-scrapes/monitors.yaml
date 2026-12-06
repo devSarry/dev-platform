@@ -1,0 +1,83 @@
+# Knative 1.24 exports control-plane metrics in Prometheus format when
+# config-observability sets metrics-protocol=prometheus. The activator and
+# autoscaler services expose them on the http-metrics port.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: knative-activator
+  namespace: observability
+spec:
+  namespaceSelector:
+    matchNames:
+      - knative-serving
+  selector:
+    matchLabels:
+      app: activator
+  endpoints:
+    - port: http-metrics
+      path: /metrics
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: knative-autoscaler
+  namespace: observability
+spec:
+  namespaceSelector:
+    matchNames:
+      - knative-serving
+  selector:
+    matchLabels:
+      app: autoscaler
+  endpoints:
+    - port: http-metrics
+      path: /metrics
+      interval: 30s
+---
+# queue-proxy request metrics (one series set per revision). With
+# request-metrics-protocol=prometheus the OpenTelemetry Prometheus exporter
+# listens on http-usermetric (9091); http-autometric (9090) is protobuf-only
+# for the autoscaler and cannot be scraped.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: knative-queue-proxy
+  namespace: observability
+spec:
+  namespaceSelector:
+    any: true
+  selector:
+    matchExpressions:
+      - key: serving.knative.dev/revision
+        operator: Exists
+  # The OpenTelemetry exporter only exposes resource attributes on target_info,
+  # so copy the pod labels onto every scraped sample.
+  podTargetLabels:
+    - serving.knative.dev/revision
+    - serving.knative.dev/service
+    - app.kubernetes.io/component
+  podMetricsEndpoints:
+    - port: http-usermetric
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s
+---
+# Envoy Gateway data plane (the platform gateway). Its metrics listener uses
+# Envoy admin stats, not the standard /metrics path.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: envoy-gateway
+  namespace: observability
+spec:
+  namespaceSelector:
+    matchNames:
+      - envoy-gateway-system
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: envoy
+  podMetricsEndpoints:
+    - port: metrics
+      path: /stats/prometheus
+      interval: 30s
