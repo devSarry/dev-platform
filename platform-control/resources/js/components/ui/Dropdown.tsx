@@ -8,18 +8,22 @@ export function Dropdown({
     label,
     children,
     align = 'left',
+    chevron = true,
     className,
 }: {
     label: ReactNode;
     children: ReactNode;
     align?: 'left' | 'right';
+    chevron?: boolean;
     className?: string;
 }) {
     return (
         <details className={cx('group relative', className)}>
             <summary className="flex cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden">
                 {label}
-                <ChevronDown className="size-3.5 text-zinc-400 transition-transform group-open:rotate-180" />
+                {chevron && (
+                    <ChevronDown className="size-3.5 text-zinc-400 transition-transform group-open:rotate-180" />
+                )}
             </summary>
             <div
                 className={cx(

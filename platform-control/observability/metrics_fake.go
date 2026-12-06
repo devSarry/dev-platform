@@ -3,16 +3,27 @@ package observability
 import (
 	"context"
 	"sync"
+	"time"
 )
 
 // MetricsFake is an in-memory Metrics implementation for tests.
 type MetricsFake struct {
-	OverviewValue Overview
-	Breakdown     RequestBreakdown
-	Err           error
+	OverviewValue  Overview
+	Breakdown      RequestBreakdown
+	SummariesValue map[string]Summary
+	Err            error
 
-	mutex   sync.Mutex
-	queries []MetricsQuery
+	mutex          sync.Mutex
+	queries        []MetricsQuery
+	summaryQueries []SummaryQuery
+}
+
+// SummaryQuery records one batched Summaries lookup.
+type SummaryQuery struct {
+	Namespaces []string
+	Start      time.Time
+	End        time.Time
+	Step       time.Duration
 }
 
 // NewMetricsFake builds an empty fake metrics reader.
@@ -40,7 +51,28 @@ func (f *MetricsFake) Requests(ctx context.Context, query MetricsQuery) (Request
 	return cloneBreakdown(f.Breakdown), nil
 }
 
-// Queries returns the queries the fake has answered.
+// Summaries returns the configured per-namespace summaries.
+func (f *MetricsFake) Summaries(ctx context.Context, namespaces []string, start, end time.Time, step time.Duration) (map[string]Summary, error) {
+	f.recordSummaries(SummaryQuery{
+		Namespaces: append([]string(nil), namespaces...),
+		Start:      start,
+		End:        end,
+		Step:       step,
+	})
+	if f.Err != nil {
+		return map[string]Summary{}, f.Err
+	}
+
+	summaries := make(map[string]Summary, len(f.SummariesValue))
+	for namespace, summary := range f.SummariesValue {
+		summary.Points = append([]Point(nil), summary.Points...)
+		summaries[namespace] = summary
+	}
+
+	return summaries, nil
+}
+
+// Queries returns the environment queries the fake has answered.
 func (f *MetricsFake) Queries() []MetricsQuery {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
@@ -48,11 +80,26 @@ func (f *MetricsFake) Queries() []MetricsQuery {
 	return append([]MetricsQuery(nil), f.queries...)
 }
 
+// SummaryQueries returns the batched summaries lookups the fake has answered.
+func (f *MetricsFake) SummaryQueries() []SummaryQuery {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
+	return append([]SummaryQuery(nil), f.summaryQueries...)
+}
+
 func (f *MetricsFake) record(query MetricsQuery) {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
 
 	f.queries = append(f.queries, query)
+}
+
+func (f *MetricsFake) recordSummaries(query SummaryQuery) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
+	f.summaryQueries = append(f.summaryQueries, query)
 }
 
 func cloneOverview(value Overview) Overview {

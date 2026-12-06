@@ -80,6 +80,10 @@ func (u *User) CanManageApplications(t Tenant) bool {
 	return u.HasRole(t, RoleOwner)
 }
 
+func (u *User) CanManageTenant(t Tenant) bool {
+	return u.HasRole(t, RoleOwner)
+}
+
 func (u *User) CanManageEnvironments(t Tenant) bool {
 	return u.HasRole(t, RoleOwner)
 }
@@ -113,6 +117,12 @@ func ViewTenant(t Tenant) auth.Ability[User] {
 func ManageApplications(t Tenant) auth.Ability[User] {
 	return func(_ context.Context, u *User) error {
 		return auth.Allow(u.CanManageApplications(t))
+	}
+}
+
+func ManageTenant(t Tenant) auth.Ability[User] {
+	return func(_ context.Context, u *User) error {
+		return auth.Allow(u.CanManageTenant(t))
 	}
 }
 

@@ -46,5 +46,9 @@ func Show(r *web.Request) *web.Response {
 		})
 	}
 
+	if len(summaries) == 1 && !user.IsPlatformAdmin() {
+		return web.Redirect("/tenants/" + summaries[0].Slug)
+	}
+
 	return inertia.Render("Dashboard", inertia.Props{"tenants": summaries})
 }

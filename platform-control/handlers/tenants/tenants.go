@@ -1,9 +1,11 @@
 package tenants
 
 import (
+	"sort"
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/event"
 	"go.laravel.com/inertia"
@@ -13,7 +15,15 @@ import (
 	"go.laravel.com/web"
 
 	"app/events"
+	deploymentdata "app/handlers/deployments"
 	"app/models"
+	"app/observability"
+	"app/services"
+)
+
+const (
+	overviewWindow = 10 * time.Hour
+	overviewPoints = 24
 )
 
 type NewTenant struct {
@@ -83,6 +93,10 @@ type tenantView struct {
 	Description *string `json:"description"`
 }
 
+func newTenantView(tenant models.Tenant) tenantView {
+	return tenantView{Slug: tenant.Slug, Name: tenant.Name, Description: tenant.Description}
+}
+
 type environmentChip struct {
 	Name string `json:"name"`
 	Tier string `json:"tier"`
@@ -96,10 +110,8 @@ type applicationSummary struct {
 	EnvironmentList []environmentChip `json:"environment_list"`
 }
 
-func Show(r *web.Request) *web.Response {
-	user := models.CurrentUser(r)
-
-	tenant, err := model.FromRoute[models.Tenant](r, "tenant")
+func Applications(r *web.Request) *web.Response {
+	tenant, err := tenantFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -133,18 +145,295 @@ func Show(r *web.Request) *web.Response {
 		})
 	}
 
-	return inertia.Render("tenants/Show", inertia.Props{
-		"tenant": tenantView{
-			Slug:        tenant.Slug,
-			Name:        tenant.Name,
-			Description: tenant.Description,
-		},
+	user := models.CurrentUser(r)
+
+	return inertia.Render("tenants/Applications", inertia.Props{
+		"tenant":       newTenantView(tenant),
 		"roles":        user.RolesIn(tenant),
 		"applications": summaries,
 		"can": map[string]bool{
 			"manageApplications": user.CanManageApplications(tenant),
 		},
 	})
+}
+
+type overviewEnvironment struct {
+	ApplicationSlug    string                         `json:"application_slug"`
+	ApplicationName    string                         `json:"application_name"`
+	ApplicationRuntime string                         `json:"application_runtime"`
+	Name               string                         `json:"name"`
+	Tier               string                         `json:"tier"`
+	Status             string                         `json:"status"`
+	URL                *string                        `json:"url"`
+	Namespace          string                         `json:"namespace"`
+	Requests           *observability.Summary         `json:"requests"`
+	Deployment         *deploymentdata.DeploymentView `json:"deployment"`
+}
+
+type alertView struct {
+	Severity    string    `json:"severity"`
+	Title       string    `json:"title"`
+	Environment string    `json:"environment"`
+	Since       time.Time `json:"since"`
+}
+
+func Overview(r *web.Request) *web.Response {
+	tenant, err := tenantFromRoute(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := auth.Authorize(r, models.ViewTenant(tenant)); err != nil {
+		return web.Fail(err)
+	}
+
+	applications, err := model.Query[models.Application]().
+		With("environments").
+		WhereEq("tenant_id", tenant.ID).
+		OrderBy("name").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	type target struct {
+		application models.Application
+		environment models.Environment
+	}
+	targets := make([]target, 0)
+	environmentIDs := make([]int64, 0)
+	namespaces := make([]string, 0)
+	for _, application := range applications {
+		for _, environment := range application.Environments {
+			targets = append(targets, target{application: application, environment: environment})
+			environmentIDs = append(environmentIDs, environment.ID)
+			namespaces = append(namespaces, namespaceFor(tenant, application, environment))
+		}
+	}
+
+	latest := make(map[int64]models.Deployment, len(targets))
+	if len(environmentIDs) > 0 {
+		deployments, err := model.Query[models.Deployment]().
+			WhereIn("environment_id", environmentIDs).
+			With("triggered_by").
+			OrderByDesc("id").
+			Get(r)
+		if err != nil {
+			return web.Fail(err)
+		}
+
+		for _, deployment := range deployments {
+			if _, seen := latest[deployment.EnvironmentID]; !seen {
+				latest[deployment.EnvironmentID] = deployment
+			}
+		}
+	}
+
+	now := date.Now(r)
+	sort.Strings(namespaces)
+	summaries, metricsErr := services.From(r).Metrics.Summaries(
+		r,
+		namespaces,
+		now.Add(-overviewWindow),
+		now,
+		overviewWindow/overviewPoints,
+	)
+
+	user := models.CurrentUser(r)
+	props := inertia.Props{
+		"tenant": newTenantView(tenant),
+		"roles":  user.RolesIn(tenant),
+		"alerts": []alertView{},
+		"can": map[string]bool{
+			"manageApplications": user.CanManageApplications(tenant),
+		},
+		"metrics_error": "",
+	}
+	if metricsErr != nil {
+		props["metrics_error"] = metricsErr.Error()
+	}
+
+	rows := make([]overviewEnvironment, 0, len(targets))
+	for _, item := range targets {
+		namespace := namespaceFor(tenant, item.application, item.environment)
+		row := overviewEnvironment{
+			ApplicationSlug:    item.application.Slug,
+			ApplicationName:    item.application.Name,
+			ApplicationRuntime: string(item.application.Runtime),
+			Name:               item.environment.Name,
+			Tier:               string(item.environment.Tier),
+			Status:             string(item.environment.Status),
+			URL:                item.environment.URL,
+			Namespace:          namespace,
+		}
+
+		if metricsErr == nil {
+			summary, found := summaries[namespace]
+			if !found {
+				summary = observability.Summary{Points: []observability.Point{}}
+			}
+			row.Requests = &summary
+		}
+		if deployment, found := latest[item.environment.ID]; found {
+			view := deploymentdata.View(item.application, deployment)
+			row.Deployment = &view
+		}
+
+		rows = append(rows, row)
+	}
+
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].ApplicationName == rows[j].ApplicationName {
+			return rows[i].Name < rows[j].Name
+		}
+
+		return rows[i].ApplicationName < rows[j].ApplicationName
+	})
+	props["environments"] = rows
+
+	return inertia.Render("tenants/Overview", props)
+}
+
+type networkEnvironment struct {
+	ApplicationSlug string  `json:"application_slug"`
+	ApplicationName string  `json:"application_name"`
+	Name            string  `json:"name"`
+	Tier            string  `json:"tier"`
+	Status          string  `json:"status"`
+	URL             *string `json:"url"`
+	Namespace       string  `json:"namespace"`
+}
+
+func Network(r *web.Request) *web.Response {
+	tenant, err := tenantFromRoute(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := auth.Authorize(r, models.ViewTenant(tenant)); err != nil {
+		return web.Fail(err)
+	}
+
+	applications, err := model.Query[models.Application]().
+		With("environments").
+		WhereEq("tenant_id", tenant.ID).
+		OrderBy("name").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	environments := make([]networkEnvironment, 0)
+	for _, application := range applications {
+		for _, environment := range application.Environments {
+			environments = append(environments, networkEnvironment{
+				ApplicationSlug: application.Slug,
+				ApplicationName: application.Name,
+				Name:            environment.Name,
+				Tier:            string(environment.Tier),
+				Status:          string(environment.Status),
+				URL:             environment.URL,
+				Namespace:       namespaceFor(tenant, application, environment),
+			})
+		}
+	}
+
+	return inertia.Render("tenants/Network", inertia.Props{
+		"tenant":       newTenantView(tenant),
+		"environments": environments,
+	})
+}
+
+func Resources(r *web.Request) *web.Response {
+	return renderTenantPage(r, "tenants/Resources")
+}
+
+func Usage(r *web.Request) *web.Response {
+	return renderTenantPage(r, "tenants/Usage")
+}
+
+func renderTenantPage(r *web.Request, page string) *web.Response {
+	tenant, err := tenantFromRoute(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := auth.Authorize(r, models.ViewTenant(tenant)); err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render(page, inertia.Props{"tenant": newTenantView(tenant)})
+}
+
+type UpdateTenant struct {
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+}
+
+func (f *UpdateTenant) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Name, rule.Required, rule.Max(255)),
+		rule.Field(&f.Description, rule.Max(1000)),
+	)
+}
+
+func Settings(r *web.Request) *web.Response {
+	tenant, err := tenantFromRoute(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := auth.Authorize(r, models.ViewTenant(tenant)); err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("tenants/Settings", inertia.Props{
+		"tenant": newTenantView(tenant),
+		"can": map[string]bool{
+			"manageTenant": models.CurrentUser(r).CanManageTenant(tenant),
+		},
+	})
+}
+
+func Update(r *web.Request) *web.Response {
+	tenant, err := tenantFromRoute(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := auth.Authorize(r, models.ManageTenant(tenant)); err != nil {
+		return web.Fail(err)
+	}
+
+	form, err := r.Validate[UpdateTenant]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := model.Update(r, &tenant, db.Values{
+		"name":        form.Name,
+		"description": form.Description,
+	}); err != nil {
+		return web.Fail(err)
+	}
+
+	if err := models.RecordAudit(r, models.CurrentUser(r), &tenant.ID, "tenant.updated", "tenant", &tenant.ID, map[string]any{
+		"slug": tenant.Slug,
+		"name": tenant.Name,
+	}); err != nil {
+		return web.Fail(err)
+	}
+
+	return web.RedirectRoute("tenants.settings", "tenant", tenant.Slug).
+		With("status", "Tenant settings saved.")
+}
+
+func tenantFromRoute(r *web.Request) (models.Tenant, error) {
+	return model.FromRoute[models.Tenant](r, "tenant")
+}
+
+func namespaceFor(tenant models.Tenant, application models.Application, environment models.Environment) string {
+	return tenant.Slug + "-" + application.Slug + "-" + environment.Name
 }
 
 func createGroupMappings(r *web.Request, tenant models.Tenant) error {
@@ -182,7 +471,7 @@ type roleMembers struct {
 }
 
 func Members(r *web.Request) *web.Response {
-	tenant, err := model.FromRoute[models.Tenant](r, "tenant")
+	tenant, err := tenantFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -234,7 +523,7 @@ type auditView struct {
 }
 
 func Audit(r *web.Request) *web.Response {
-	tenant, err := model.FromRoute[models.Tenant](r, "tenant")
+	tenant, err := tenantFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
