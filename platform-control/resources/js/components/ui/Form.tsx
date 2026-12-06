@@ -128,15 +128,18 @@ export interface SwitchProps {
     label: string;
     description?: string;
     disabled?: boolean;
+    hideLabel?: boolean;
 }
 
-export function Switch({ checked, onCheckedChange, label, description, disabled }: SwitchProps) {
+export function Switch({ checked, onCheckedChange, label, description, disabled, hideLabel }: SwitchProps) {
     return (
         <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-                <p className="text-sm font-medium text-ink">{label}</p>
-                {description && <p className="mt-0.5 text-xs text-body">{description}</p>}
-            </div>
+            {!hideLabel && (
+                <div className="min-w-0">
+                    <p className="text-sm font-medium text-ink">{label}</p>
+                    {description && <p className="mt-0.5 text-xs text-body">{description}</p>}
+                </div>
+            )}
             <button
                 type="button"
                 role="switch"

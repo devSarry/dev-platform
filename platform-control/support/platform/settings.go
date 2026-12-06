@@ -4,8 +4,11 @@
 package platform
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 
 	"go.laravel.com/config"
@@ -21,6 +24,9 @@ type Settings struct {
 	SecretStoreName    string
 	RegistryHost       string
 	RegistryExampleOrg string
+	ComputePresets     map[string]renderer.ComputePreset
+	PricePerVCPU       float64
+	PricePerGiB        float64
 }
 
 // SettingsFromEnv builds the platform settings from the application
@@ -34,6 +40,20 @@ func SettingsFromEnv(env *config.Env) (Settings, error) {
 		SecretStoreName:    env.String("PLATFORM_SECRET_STORE", "platform-secrets"),
 		RegistryHost:       env.String("IMAGE_REGISTRY_HOST", "localhost:5001"),
 		RegistryExampleOrg: env.String("IMAGE_REGISTRY_EXAMPLE_ORG", "sample"),
+		ComputePresets:     renderer.DefaultComputePresets(),
+		PricePerVCPU:       env.Value("PLATFORM_PRICE_PER_VCPU", 8.0, parseFloat),
+		PricePerGiB:        env.Value("PLATFORM_PRICE_PER_GIB", 2.0, parseFloat),
+	}
+
+	if raw, ok := env.Lookup("PLATFORM_COMPUTE_PRESETS"); ok && strings.TrimSpace(raw) != "" {
+		if err := json.Unmarshal([]byte(raw), &settings.ComputePresets); err != nil {
+			return Settings{}, fmt.Errorf("platform: PLATFORM_COMPUTE_PRESETS: %w", err)
+		}
+		for name, preset := range settings.ComputePresets {
+			if preset.VCPU <= 0 || preset.Memory == "" {
+				return Settings{}, fmt.Errorf("platform: compute preset %q needs a vcpu and memory", name)
+			}
+		}
 	}
 
 	switch strings.ToLower(settings.RBACSubjects) {
@@ -50,6 +70,10 @@ func SettingsFromEnv(env *config.Env) (Settings, error) {
 	return settings, nil
 }
 
+func parseFloat(value string) (float64, error) {
+	return strconv.ParseFloat(value, 64)
+}
+
 // SubjectFormatter picks the RBAC subject spelling for rendered manifests.
 func (s Settings) SubjectFormatter() renderer.SubjectFormatter {
 	if s.RBACSubjects == "workforce" {
@@ -57,4 +81,38 @@ func (s Settings) SubjectFormatter() renderer.SubjectFormatter {
 	}
 
 	return renderer.LocalSubjects
+}
+
+// Preset returns a named compute preset.
+func (s Settings) Preset(name string) (renderer.ComputePreset, bool) {
+	preset, ok := s.ComputePresets[name]
+
+	return preset, ok && name != ""
+}
+
+// PresetFor finds the preset that matches an app process's CPU and memory.
+func (s Settings) PresetFor(cpu, memory string) (string, renderer.ComputePreset, bool) {
+	names := make([]string, 0, len(s.ComputePresets))
+	for name := range s.ComputePresets {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	for _, name := range names {
+		preset := s.ComputePresets[name]
+		if preset.CPU() == cpu && preset.Memory == memory {
+			return name, preset, true
+		}
+	}
+
+	return "", renderer.ComputePreset{}, false
+}
+
+// MonthlyCost estimates the most a process costs at its maximum instances.
+func (s Settings) MonthlyCost(vcpu, gib float64, instances int) float64 {
+	if instances < 1 {
+		return 0
+	}
+
+	return float64(instances) * (vcpu*s.PricePerVCPU + gib*s.PricePerGiB)
 }

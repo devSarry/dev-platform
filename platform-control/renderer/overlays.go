@@ -11,7 +11,7 @@ const (
 	forceSyncAnnotation         = "force-sync"
 )
 
-func renderEnvironment(files Files, tenant string, settings AppSettings, environment Environment, formatter SubjectFormatter) error {
+func renderEnvironment(files Files, tenant string, settings AppSettings, environment Environment, formatter SubjectFormatter, presets map[string]ComputePreset) error {
 	directory := "apps/" + settings.Name + "/envs/" + environment.Name
 	namespace := environment.Namespace()
 	infraDirectory := directory + "/infra"
@@ -87,7 +87,7 @@ func renderEnvironment(files Files, tenant string, settings AppSettings, environ
 		return nil
 	}
 
-	overlay, err := appOverlay(settings, environment, namespace)
+	overlay, err := appOverlay(files, settings, environment, namespace, presets)
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func renderEnvironment(files Files, tenant string, settings AppSettings, environ
 	}
 
 	if hasPreDeploy(settings) {
-		preDeploy, err := preDeployOverlay(settings, environment, namespace)
+		preDeploy, err := preDeployOverlay(settings, environment, namespace, presets)
 		if err != nil {
 			return err
 		}
@@ -322,7 +322,7 @@ func configObjects(tenant string, settings AppSettings, environment Environment)
 	return document(objects...)
 }
 
-func appOverlay(settings AppSettings, environment Environment, namespace string) ([]byte, error) {
+func appOverlay(files Files, settings AppSettings, environment Environment, namespace string, presets map[string]ComputePreset) ([]byte, error) {
 	overlay := kustomizationFile{
 		APIVersion: "kustomize.config.k8s.io/v1beta1",
 		Kind:       "Kustomization",
@@ -335,17 +335,37 @@ func appOverlay(settings AppSettings, environment Environment, namespace string)
 			Digest:  environment.Image.Digest,
 		}},
 	}
+	scheduler := environment.Scheduler == nil || *environment.Scheduler
 
 	for _, name := range sortedKeys(settings.Processes) {
 		process := settings.Processes[name]
-		switch process.Type {
+		override := environment.Overrides[name]
+		effective := applyOverride(process, override, presets)
+		if !scheduler && process.Trigger != nil && process.Trigger.Cron != "" {
+			overlay.Patches = append(overlay.Patches, deletePingSourcePatch(settings.Name+"-"+name+"-schedule"))
+		}
+
+		switch effective.Type {
 		case "web", "handler":
-			annotations := knativeAnnotations(process, environment.Tier, environment.ScaleToZero)
+			annotations := knativeAnnotations(effective, environment.Tier, environment.ScaleToZero, override)
 			if environment.SecretsGeneration > 0 {
 				annotations[secretsGenerationAnnotation] = strconv.Itoa(environment.SecretsGeneration)
 			}
 			overlay.Patches = append(overlay.Patches, autoscalingPatch(knativeServiceName(settings.Name, name), annotations))
+			if patch, ok := resourcesPatch(patchTarget{
+				Group: "serving.knative.dev", Version: "v1", Kind: "Service", Name: knativeServiceName(settings.Name, name),
+			}, process, effective, "/spec/template/spec/containers/0/resources"); ok {
+				overlay.Patches = append(overlay.Patches, patch)
+			}
 		case "worker":
+			if patch, ok := resourcesPatch(patchTarget{
+				Group: "apps", Version: "v1", Kind: "Deployment", Name: settings.Name + "-" + name,
+			}, process, effective, "/spec/template/spec/containers/0/resources"); ok {
+				overlay.Patches = append(overlay.Patches, patch)
+			}
+			if patch, ok := hpaPatch(settings.Name+"-"+name, override); ok {
+				overlay.Patches = append(overlay.Patches, patch)
+			}
 			if environment.SecretsGeneration == 0 {
 				continue
 			}
@@ -355,6 +375,11 @@ func appOverlay(settings AppSettings, environment Environment, namespace string)
 				environment.SecretsGeneration,
 			))
 		case "job":
+			if patch, ok := resourcesPatch(patchTarget{
+				Group: "sinks.knative.dev", Version: "v1alpha1", Kind: "JobSink", Name: settings.Name + "-" + name,
+			}, process, effective, "/spec/job/spec/template/spec/containers/0/resources"); ok {
+				overlay.Patches = append(overlay.Patches, patch)
+			}
 			if environment.SecretsGeneration == 0 || (process.Trigger != nil && process.Trigger.PreDeploy) {
 				continue
 			}
@@ -366,7 +391,96 @@ func appOverlay(settings AppSettings, environment Environment, namespace string)
 		}
 	}
 
+	if web, ok := settings.Processes["web"]; ok {
+		override := environment.Overrides["web"]
+		if override.WakeUpIntervalMinutes > 0 {
+			content, err := keepWarmPingSource(settings, web, environment, namespace, override.WakeUpIntervalMinutes)
+			if err != nil {
+				return nil, err
+			}
+			if err := files.add("apps/"+settings.Name+"/envs/"+environment.Name+"/keepwarm.yaml", content); err != nil {
+				return nil, err
+			}
+			overlay.Resources = append(overlay.Resources, "keepwarm.yaml")
+		}
+	}
+
 	return document(overlay)
+}
+
+func resourcesPatch(target patchTarget, process, effective Process, path string) (kustomizationPatch, bool) {
+	if processCPU(process) == processCPU(effective) && processMemory(process) == processMemory(effective) {
+		return kustomizationPatch{}, false
+	}
+
+	return kustomizationPatch{
+		Target: target,
+		Patch: strings.Join([]string{
+			"- op: add",
+			"  path: " + path,
+			"  value:",
+			"    requests:",
+			"      cpu: " + strconv.Quote(processCPU(effective)),
+			"      memory: " + strconv.Quote(processMemory(effective)),
+			"    limits:",
+			"      memory: " + strconv.Quote(processMemory(effective)),
+		}, "\n"),
+	}, true
+}
+
+func hpaPatch(name string, override ProcessOverride) (kustomizationPatch, bool) {
+	lines := []string{}
+	if override.MinScale > 0 {
+		lines = append(lines, "- op: replace", "  path: /spec/minReplicas", "  value: "+strconv.Itoa(override.MinScale))
+	}
+	if override.MaxScale > 0 {
+		lines = append(lines, "- op: replace", "  path: /spec/maxReplicas", "  value: "+strconv.Itoa(override.MaxScale))
+	}
+	if len(lines) == 0 {
+		return kustomizationPatch{}, false
+	}
+
+	return kustomizationPatch{
+		Target: patchTarget{Group: "autoscaling", Version: "v2", Kind: "HorizontalPodAutoscaler", Name: name},
+		Patch:  strings.Join(lines, "\n"),
+	}, true
+}
+
+func deletePingSourcePatch(name string) kustomizationPatch {
+	return kustomizationPatch{
+		Target: patchTarget{Group: "sources.knative.dev", Version: "v1", Kind: "PingSource", Name: name},
+		Patch: strings.Join([]string{
+			"$patch: delete",
+			"apiVersion: sources.knative.dev/v1",
+			"kind: PingSource",
+			"metadata:",
+			"  name: " + name,
+		}, "\n"),
+	}
+}
+
+func keepWarmPingSource(settings AppSettings, web Process, environment Environment, namespace string, minutes int) ([]byte, error) {
+	path := web.HealthCheck
+	if path == "" {
+		path = "/"
+	}
+
+	return document(pingSourceManifest{
+		APIVersion: "sources.knative.dev/v1",
+		Kind:       "PingSource",
+		Metadata: objectMeta{
+			Name:   settings.Name + "-keep-warm",
+			Labels: workloadLabels(environment.Tenant, settings.Name, "web"),
+		},
+		Spec: pingSourceSpec{
+			Schedule:    "*/" + strconv.Itoa(minutes) + " * * * *",
+			ContentType: "application/json",
+			Data:        "{}",
+			Sink: destination{
+				URI: "http://" + settings.Name + "." + namespace + ".svc.cluster.local" + path,
+			},
+		},
+	})
 }
 
 func templateAnnotationPatch(target patchTarget, path string, generation int) kustomizationPatch {
@@ -381,8 +495,8 @@ func templateAnnotationPatch(target patchTarget, path string, generation int) ku
 	}
 }
 
-func preDeployOverlay(settings AppSettings, environment Environment, namespace string) ([]byte, error) {
-	return document(kustomizationFile{
+func preDeployOverlay(settings AppSettings, environment Environment, namespace string, presets map[string]ComputePreset) ([]byte, error) {
+	overlay := kustomizationFile{
 		APIVersion: "kustomize.config.k8s.io/v1beta1",
 		Kind:       "Kustomization",
 		Namespace:  namespace,
@@ -393,7 +507,22 @@ func preDeployOverlay(settings AppSettings, environment Environment, namespace s
 			Digest:  environment.Image.Digest,
 		}},
 		NameSuffix: "-" + digestSuffix(environment.Image.Digest),
-	})
+	}
+
+	for _, name := range sortedKeys(settings.Processes) {
+		process := settings.Processes[name]
+		if process.Type != "job" || process.Trigger == nil || !process.Trigger.PreDeploy {
+			continue
+		}
+		effective := applyOverride(process, environment.Overrides[name], presets)
+		if patch, ok := resourcesPatch(patchTarget{
+			Group: "batch", Version: "v1", Kind: "Job", Name: settings.Name + "-" + name,
+		}, process, effective, "/spec/template/spec/containers/0/resources"); ok {
+			overlay.Patches = append(overlay.Patches, patch)
+		}
+	}
+
+	return document(overlay)
 }
 
 func digestSuffix(digest string) string {

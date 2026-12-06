@@ -97,6 +97,51 @@ export interface SecretStatus {
     set: boolean;
 }
 
+export interface ComputePreset {
+    name: string;
+    label: string;
+    cpu: string;
+    memory: string;
+    vcpu: number;
+    gib: number;
+}
+
+export interface ClusterProcess {
+    name: string;
+    type: string;
+    compute: string;
+    compute_label: string;
+    cpu: string;
+    memory: string;
+    min: number;
+    max: number;
+    target: number;
+    scale_to_zero: boolean;
+    sleep_after_minutes: number;
+    wake_up_interval_minutes: number;
+    command: string;
+    port: number;
+    health_check: string;
+    trigger_kind: string;
+    trigger_value: string;
+    vcpu: number;
+    gib: number;
+    monthly_cost: number;
+}
+
+export interface ClusterSettings {
+    processes: ClusterProcess[];
+    presets: ComputePreset[];
+    scheduler: boolean;
+    can_manage: boolean;
+    prod: boolean;
+    price_per_vcpu: number;
+    price_per_gib: number;
+    minimum_sleep_minutes: number;
+    preview_max_instances: number;
+    prod_min_instances: number;
+}
+
 export interface SecretRow extends SecretStatus {
     updated_at: string | null;
     updated_by: string;

@@ -15,7 +15,10 @@ import (
 // RenderOptions returns the render options the deployment needs, such as how
 // RBAC group subjects are spelled.
 func RenderOptions(settings platform.Settings) renderer.Options {
-	return renderer.Options{SubjectFormatter: settings.SubjectFormatter()}
+	return renderer.Options{
+		SubjectFormatter: settings.SubjectFormatter(),
+		ComputePresets:   settings.ComputePresets,
+	}
 }
 
 // RenderInput builds the renderer's tenant document from the database. An
@@ -64,6 +67,8 @@ func RenderInput(ctx context.Context, tenant models.Tenant, backend alerts.Backe
 				Cluster:           environment.Cluster,
 				Env:               environment.Env.V,
 				ScaleToZero:       environment.ScaleToZero,
+				Overrides:         environment.ClusterSettings.V.Processes,
+				Scheduler:         environment.ClusterSettings.V.Scheduler,
 				SecretsGeneration: environment.SecretsGeneration,
 			}
 			resources, err := model.Query[models.EnvironmentResource]().
