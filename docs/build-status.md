@@ -24,5 +24,6 @@ Watch an agent live in a second terminal: `opencode -s <session-id>` (or from th
 
 - Control plane language: Go (Laravel for Go), as already scaffolded in the repo.
 - Local Git host: Forgejo (Gitea-compatible API). The production Git host is still an open question.
+- Portal UI follows the Laravel Cloud dashboard look: top bar with tenant / app · env switchers, tab bar, environment canvas with grouped resource cards and status dots, "Latest deployments" list.
 - Platform admin group `plat-platform-admin` may create tenants (locally: dev-alice).
 - Pub/Sub → Eventing bridge: renderer emits Triggers filtered on the Pub/Sub event type; ingestion choice is still to be measured in Phase 1.
