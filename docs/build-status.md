@@ -23,6 +23,24 @@ Watch an agent live in a second terminal: `opencode -s <session-id>` (or from th
 | H | `make local-e2e` script + `docs/local-demo.md` feature checklist | 3 | `ses_db695ff46ffe5E05Qmnlf6hix4` | done | orchestrator ran e2e 3×: all steps pass except scale-to-zero for brand-new namespaces (real bug, see I) | `8eaaac2` |
 | I | Fix: apps in new namespaces never scaled to zero — kube-proxy iptables-nft 48 KiB batch limit; switched to nftables | 1/3 | `ses_db66474d3ffe74B5JRMLCzojSt` | done | orchestrator confirmed nftables + no sync failures; removed the agent's fragile kube-proxy DaemonSet copy; `make local-e2e` 9/9 (cold start 957ms) | `6cc9ace` |
 
+## Wave plan after Phase 3 (from the Laravel Cloud screenshots; see docs/plan.md "Laravel Cloud parity backlog")
+
+Each wave-1+ agent works in its own git worktree (`~/.local/share/opencode/worktree/9bdc58/<task>`, branch `wave1/<task>`); the orchestrator reviews, commits and merges.
+
+| # | Task | Wave | Agent session | Status | Review | Commit |
+| --- | --- | --- | --- | --- | --- | --- |
+| R1 | `secrets.Store` port (k8s Secrets locally) + env Variables/Secrets UI, secrets-generation rollout | 1 | `ses_db568dd27ffePMnhxC8YqtqvzA` | running | | |
+| R2 | Provisioner ports + local adapters (Postgres, Valkey ACL, fake-gcs, Mailpit) + Config Connector manifest adapters | 1 | `ses_db56870e1ffeYI9fdnHvBH0rEP` | running | | |
+| M1 | Monitoring tab: logs + metrics (PromQL), local Prometheus Operator + Alertmanager via Flux | 1 | `ses_db567f5d0ffeO3txdU2BvgMIA5` | running | | |
+| R3 | Add resource UI + attach/detach end to end | 2 | — | planned | | |
+| C1 | App cluster settings drawer (compute presets, sleep-after, wake-up, scheduler, processes, cost) | 2 | — | planned | | |
+| A1 | Team-managed alerts + notification channels (Slack, email): PrometheusRule/Alertmanager or Cloud Monitoring | 2 | — | planned | | |
+| T1 | Tenant Overview tab (environments table with requests/errors, alerts, active previews) | 2 | — | planned | | |
+| E1 | Edge network drawer (response rules, firewall, cache) + custom domains | 3 | — | planned | | |
+| X1 | Commands tab (one-off commands via JobSink) | 3 | — | planned | | |
+| O1 | Create-application wizard: import repo / use template, framework detection | 4 | — | planned | | |
+| O2 | Deploy hook + API tokens + CI integration panel + local CI (Forgejo Actions) | 4 | — | planned | | |
+
 ## Phase 3 summary (local) — stopped here for review
 
 **Built:** Postgres platform model; identity port (static dev identities + OIDC/Keycloak, Entra-ready); group-based authorization; Laravel Cloud-style portal (tenants, apps, settings, environments, manifests, members, audit, deployments); renderer (Phase 2) producing infra → predeploy → app Flux chains; GitOps writer to per-tenant deploy repos + platform-owned `platform-tenants` wiring; manual deploy by image digest; Flux/Knative status collector; ports for Git host, image registry, cluster status, identity, RBAC subjects.
@@ -39,7 +57,7 @@ Watch an agent live in a second terminal: `opencode -s <session-id>` (or from th
 **Not done yet / open:**
 - Phase 0B (GCP sandbox: Terraform, GKE, WIF, Config Connector), Phase 1 items: Pub/Sub → Eventing bridge choice, PingSource/JobSink/worker demos, headroom pods, Knative-on-GKE-Gateway conformance.
 - Phases 4–9 (resources/secrets API, CI-gated + auto triggers and promotion, alerts/notifications, previews, governance).
-- Open questions still blocking later phases: Git host (Phase 2+ production adapter), who builds images (Phase 5), Saviynt integration model, prod region/residency, preview data.
+- Open questions still blocking later phases: Git host (Phase 2+ production adapter), Saviynt integration model, prod region/residency, preview data, production SMTP relay, meaning of Laravel Cloud's top-bar \"2/6\". Decided Dec 6: team CI builds images (platform never builds).
 
 ## Defaults assumed (flag for review)
 
