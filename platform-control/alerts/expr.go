@@ -63,6 +63,57 @@ func Duration(forDuration string) string {
 	return durationOrDefault(forDuration, "5m")
 }
 
+const (
+	postgresExporterJob = "postgres-exporter"
+	valkeyExporterJob   = "valkey-exporter"
+)
+
+// BuildResourceExpression returns the PromQL for a managed-resource alert.
+// target is the environment's database name for database rules and its cache
+// user (the key prefix) for cache rules. The exporters scrape shared local
+// servers, so every environment's database rule selects its own datname; the
+// down rules are per exporter target, which means one shared server outage
+// alerts for every environment that has a database on it.
+func BuildResourceExpression(key, target string, threshold float64, forDuration string) string {
+	datname := strconv.Quote(target)
+
+	switch key {
+	case models.AlertDatabaseDown:
+		return fmt.Sprintf(
+			`%s{job=%s} == 0`,
+			observability.PostgresUpMetric, strconv.Quote(postgresExporterJob),
+		)
+	case models.AlertDatabaseConnections:
+		return fmt.Sprintf(
+			`100 * max(%s{job=%s,datname=%s}) / clamp_min(max(%s{job=%s}), 1) > %s`,
+			observability.PostgresBackendsMetric, strconv.Quote(postgresExporterJob), datname,
+			observability.PostgresMaxConnections, strconv.Quote(postgresExporterJob),
+			formatFloat(threshold),
+		)
+	case models.AlertDatabaseSize:
+		return fmt.Sprintf(
+			`%s{job=%s,datname=%s} > %s`,
+			observability.PostgresDatabaseSizeMetric, strconv.Quote(postgresExporterJob), datname,
+			formatFloat(threshold*1024*1024*1024),
+		)
+	case models.AlertCacheDown:
+		return fmt.Sprintf(
+			`%s{job=%s} == 0`,
+			observability.RedisUpMetric, strconv.Quote(valkeyExporterJob),
+		)
+	case models.AlertCacheMemory:
+		return fmt.Sprintf(
+			`(100 * %s{job=%s} / clamp_min(%s{job=%s}, 1) > %s) and on() (%s{job=%s} > 0)`,
+			observability.RedisMemoryUsedMetric, strconv.Quote(valkeyExporterJob),
+			observability.RedisMaxMemoryMetric, strconv.Quote(valkeyExporterJob),
+			formatFloat(threshold),
+			observability.RedisMaxMemoryMetric, strconv.Quote(valkeyExporterJob),
+		)
+	default:
+		return ""
+	}
+}
+
 func durationOrDefault(value, fallback string) string {
 	value = strings.TrimSpace(value)
 	if value == "" {

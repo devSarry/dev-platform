@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"app/alerts"
+	"app/models"
 	"app/tests"
 )
 
@@ -39,6 +40,54 @@ func spec() alerts.Spec {
 				Threshold: 5,
 				For:       "5m",
 				Severity:  "critical",
+			},
+			{
+				Key:      models.AlertDatabaseDown,
+				Name:     "Database down",
+				Alert:    "DatabaseDown",
+				Expr:     alerts.BuildResourceExpression(models.AlertDatabaseDown, "a1demo_crashy_dev", 0, "2m"),
+				Target:   "a1demo_crashy_dev",
+				For:      "2m",
+				Severity: "warning",
+			},
+			{
+				Key:       models.AlertDatabaseConnections,
+				Name:      "Database connections",
+				Alert:     "DatabaseConnectionsHigh",
+				Expr:      alerts.BuildResourceExpression(models.AlertDatabaseConnections, "a1demo_crashy_dev", 80, "10m"),
+				Target:    "a1demo_crashy_dev",
+				Threshold: 80,
+				For:       "10m",
+				Severity:  "warning",
+			},
+			{
+				Key:       models.AlertDatabaseSize,
+				Name:      "Database size",
+				Alert:     "DatabaseSizeHigh",
+				Expr:      alerts.BuildResourceExpression(models.AlertDatabaseSize, "a1demo_crashy_dev", 5, "5m"),
+				Target:    "a1demo_crashy_dev",
+				Threshold: 5,
+				For:       "5m",
+				Severity:  "warning",
+			},
+			{
+				Key:      models.AlertCacheDown,
+				Name:     "Cache down",
+				Alert:    "CacheDown",
+				Expr:     alerts.BuildResourceExpression(models.AlertCacheDown, "a1demo-crashy-dev", 0, "2m"),
+				Target:   "a1demo-crashy-dev",
+				For:      "2m",
+				Severity: "warning",
+			},
+			{
+				Key:       models.AlertCacheMemory,
+				Name:      "Cache memory",
+				Alert:     "CacheMemoryHigh",
+				Expr:      alerts.BuildResourceExpression(models.AlertCacheMemory, "a1demo-crashy-dev", 90, "10m"),
+				Target:    "a1demo-crashy-dev",
+				Threshold: 90,
+				For:       "10m",
+				Severity:  "warning",
 			},
 		},
 		Channels: []alerts.Channel{
@@ -206,5 +255,78 @@ func TestBuildExpressionUsesTheSameMetricNamesAsThePortal(t *testing.T) {
 		if !strings.Contains(crash, fragment) {
 			t.Errorf("crash-loop expression is missing %q: %s", fragment, crash)
 		}
+	}
+}
+
+func TestBuildResourceExpressionUsesTheExporterMetrics(t *testing.T) {
+	expressions := map[string][]string{
+		models.AlertDatabaseDown: {
+			`pg_up{job="postgres-exporter"}`,
+			"== 0",
+		},
+		models.AlertDatabaseConnections: {
+			`pg_stat_database_numbackends{job="postgres-exporter",datname="team_app_dev"}`,
+			"pg_settings_max_connections",
+			"max_connections",
+			"> 80",
+		},
+		models.AlertDatabaseSize: {
+			`pg_database_size_bytes{job="postgres-exporter",datname="team_app_dev"}`,
+			"> 5368709120",
+		},
+		models.AlertCacheDown: {
+			`redis_up{job="valkey-exporter"}`,
+			"== 0",
+		},
+		models.AlertCacheMemory: {
+			"redis_memory_used_bytes",
+			"redis_config_maxmemory",
+			"> 90",
+			"and on()",
+		},
+	}
+
+	for key, fragments := range expressions {
+		expr := alerts.BuildResourceExpression(key, "team_app_dev", map[string]float64{
+			models.AlertDatabaseConnections: 80,
+			models.AlertDatabaseSize:        5,
+			models.AlertCacheMemory:         90,
+		}[key], "5m")
+		for _, fragment := range fragments {
+			if !strings.Contains(expr, fragment) {
+				t.Errorf("%s expression is missing %q: %s", key, fragment, expr)
+			}
+		}
+	}
+}
+
+func TestCloudMonitoringMapsCloudSQLAndDocumentsMemorystoreGaps(t *testing.T) {
+	backend, err := alerts.New(alerts.Config{
+		Backend:       "cloudmonitoring",
+		SlackRelayURL: "https://alerts.example.com/slack",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	files, err := backend.Render(spec())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	content := string(files["tenants/a1demo/alerts/crashy/dev/policies.yaml"])
+	for _, want := range []string{
+		"prometheus.googleapis.com/cloudsql_googleapis_com_database_up/gauge",
+		"prometheus.googleapis.com/cloudsql_googleapis_com_database_postgresql_num_backends/gauge",
+		"prometheus.googleapis.com/cloudsql_googleapis_com_database_disk_bytes_used/gauge",
+		`absent({__name__="prometheus.googleapis.com/redis_googleapis_com_instance_uptime/gauge"`,
+		"cache_memory is not rendered on GCP",
+	} {
+		if !strings.Contains(content, want) {
+			t.Errorf("cloud policy file is missing %q:\n%s", want, content)
+		}
+	}
+	if strings.Contains(content, "crashy-dev-cachememoryhigh") {
+		t.Errorf("cache_memory should not render on GCP:\n%s", content)
 	}
 }

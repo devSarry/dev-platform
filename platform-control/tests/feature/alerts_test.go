@@ -347,3 +347,109 @@ func (e *testError) Error() string { return e.message }
 func itoa(value int64) string {
 	return strconv.FormatInt(value, 10)
 }
+
+func TestResourceAlertRulesExistOnlyWhileTheResourceIsAttached(t *testing.T) {
+	client := tests.New(t)
+	tenant, application, environment := secretsFixture(t, client, nil)
+
+	database := client.Create(factories.EnvironmentResource.For("environment", environment), func(resource *models.EnvironmentResource) {
+		resource.Env = db.NewJSON(map[string]string{"DB_DATABASE": "payments_payments_api_dev"})
+	})
+	cache := client.Create(factories.EnvironmentResource.For("environment", environment), func(resource *models.EnvironmentResource) {
+		resource.Kind = models.ResourceCache
+		resource.Env = db.NewJSON(map[string]string{"REDIS_USERNAME": "payments-payments-api-dev"})
+	})
+
+	if err := alerts.EnsureDefaults(client.Context(), tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	spec, err := alerts.SpecFor(client.Context(), tenant, application, environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := rulesByKey(spec.Rules)
+
+	down, ok := rules[models.AlertDatabaseDown]
+	if !ok || down.Target != "payments_payments_api_dev" || down.Severity != models.SeverityWarning {
+		t.Fatalf("database_down rule is %+v (present %v)", down, ok)
+	}
+	if !strings.Contains(down.Expr, `datname="payments_payments_api_dev"`) && !strings.Contains(down.Expr, "pg_up") {
+		t.Errorf("database_down expression is %q", down.Expr)
+	}
+	if connections := rules[models.AlertDatabaseConnections]; !strings.Contains(connections.Expr, `datname="payments_payments_api_dev"`) {
+		t.Errorf("database_connections expression is %q", connections.Expr)
+	}
+	if memory := rules[models.AlertCacheMemory]; !strings.Contains(memory.Expr, "redis_config_maxmemory") {
+		t.Errorf("cache_memory expression is %q", memory.Expr)
+	}
+
+	if err := model.Delete(client.Context(), &cache); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Delete(client.Context(), &database); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := alerts.EnsureDefaults(client.Context(), tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	stored, err := alerts.RulesFor(client.Context(), tenant, application, environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range stored {
+		if _, ok := models.ResourceAlertKind(rule.Key); ok {
+			t.Errorf("detached resource rule %q is still visible", rule.Key)
+		}
+	}
+
+	spec, err = alerts.SpecFor(client.Context(), tenant, application, environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range spec.Rules {
+		if _, ok := models.ResourceAlertKind(rule.Key); ok {
+			t.Errorf("detached resource rule %q is still rendered", rule.Key)
+		}
+	}
+}
+
+func TestProdDatabaseDownIsCriticalAndOtherResourceRulesStayWarnings(t *testing.T) {
+	client := tests.New(t)
+	tenant, application, _ := secretsFixture(t, client, nil)
+
+	prod := client.Create(factories.Environment.For("application", application).State(factories.Prod))
+	client.Create(factories.EnvironmentResource.For("environment", prod), func(resource *models.EnvironmentResource) {
+		resource.Env = db.NewJSON(map[string]string{"DB_DATABASE": "payments_payments_api_prod"})
+	})
+
+	if err := alerts.EnsureDefaults(client.Context(), tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	spec, err := alerts.SpecFor(client.Context(), tenant, application, prod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := rulesByKey(spec.Rules)
+	if rules[models.AlertDatabaseDown].Severity != models.SeverityCritical {
+		t.Errorf("prod database_down severity is %q", rules[models.AlertDatabaseDown].Severity)
+	}
+	if rules[models.AlertDatabaseConnections].Severity != models.SeverityWarning {
+		t.Errorf("prod database_connections severity is %q", rules[models.AlertDatabaseConnections].Severity)
+	}
+	if _, ok := rules[models.AlertCacheDown]; ok {
+		t.Error("cache rules must not render without a cache")
+	}
+}
+
+func rulesByKey(rules []alerts.Rule) map[string]alerts.Rule {
+	indexed := make(map[string]alerts.Rule, len(rules))
+	for _, rule := range rules {
+		indexed[rule.Key] = rule
+	}
+
+	return indexed
+}

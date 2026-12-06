@@ -42,3 +42,78 @@ spec:
           annotations:
             description: 5xx error rate crossed its threshold for 5m in a1demo-crashy-dev.
             summary: 'crashy · dev: 5xx error rate'
+        - alert: DatabaseDown
+          expr: pg_up{job="postgres-exporter"} == 0
+          for: 2m
+          labels:
+            app: crashy
+            env: dev
+            namespace: a1demo-crashy-dev
+            platform.example.com/app: crashy
+            platform.example.com/env: dev
+            platform.example.com/tenant: a1demo
+            severity: warning
+            tenant: a1demo
+          annotations:
+            description: The Postgres server behind a1demo-crashy-dev is down. The local exporters watch one shared server, so every environment with a database alerts together.
+            summary: 'crashy · dev: Database down'
+        - alert: DatabaseConnectionsHigh
+          expr: 100 * max(pg_stat_database_numbackends{job="postgres-exporter",datname="a1demo_crashy_dev"}) / clamp_min(max(pg_settings_max_connections{job="postgres-exporter"}), 1) > 80
+          for: 10m
+          labels:
+            app: crashy
+            env: dev
+            namespace: a1demo-crashy-dev
+            platform.example.com/app: crashy
+            platform.example.com/env: dev
+            platform.example.com/tenant: a1demo
+            severity: warning
+            tenant: a1demo
+          annotations:
+            description: Database connections crossed its threshold for 10m in a1demo-crashy-dev.
+            summary: 'crashy · dev: Database connections'
+        - alert: DatabaseSizeHigh
+          expr: pg_database_size_bytes{job="postgres-exporter",datname="a1demo_crashy_dev"} > 5368709120
+          for: 5m
+          labels:
+            app: crashy
+            env: dev
+            namespace: a1demo-crashy-dev
+            platform.example.com/app: crashy
+            platform.example.com/env: dev
+            platform.example.com/tenant: a1demo
+            severity: warning
+            tenant: a1demo
+          annotations:
+            description: Database size crossed its threshold for 5m in a1demo-crashy-dev.
+            summary: 'crashy · dev: Database size'
+        - alert: CacheDown
+          expr: redis_up{job="valkey-exporter"} == 0
+          for: 2m
+          labels:
+            app: crashy
+            env: dev
+            namespace: a1demo-crashy-dev
+            platform.example.com/app: crashy
+            platform.example.com/env: dev
+            platform.example.com/tenant: a1demo
+            severity: warning
+            tenant: a1demo
+          annotations:
+            description: The cache server behind a1demo-crashy-dev is down. The local exporters watch one shared Valkey server, so every environment with a cache alerts together.
+            summary: 'crashy · dev: Cache down'
+        - alert: CacheMemoryHigh
+          expr: (100 * redis_memory_used_bytes{job="valkey-exporter"} / clamp_min(redis_config_maxmemory{job="valkey-exporter"}, 1) > 90) and on() (redis_config_maxmemory{job="valkey-exporter"} > 0)
+          for: 10m
+          labels:
+            app: crashy
+            env: dev
+            namespace: a1demo-crashy-dev
+            platform.example.com/app: crashy
+            platform.example.com/env: dev
+            platform.example.com/tenant: a1demo
+            severity: warning
+            tenant: a1demo
+          annotations:
+            description: Cache memory crossed its threshold for 10m in a1demo-crashy-dev.
+            summary: 'crashy · dev: Cache memory'

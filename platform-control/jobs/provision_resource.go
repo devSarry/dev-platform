@@ -5,15 +5,21 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
+	"regexp"
+	"strings"
 	"time"
 
+	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/event"
 	"go.laravel.com/model"
 	"go.laravel.com/queue"
 
+	"app/alerts"
 	"app/events"
 	"app/models"
+	"app/notify"
 	"app/provisioning"
 	"app/services"
 )
@@ -56,7 +62,7 @@ func (j ProvisionResource) Handle(ctx context.Context) error {
 
 	provisioner, err := provisionerFor(services.From(ctx).Provisioners, resource.Kind)
 	if err != nil {
-		return j.fail(ctx, resource, err)
+		return j.fail(ctx, resource, tenant, application, environment, err)
 	}
 
 	request := provisioning.Request{
@@ -68,23 +74,23 @@ func (j ProvisionResource) Handle(ctx context.Context) error {
 	}
 
 	if j.Action == ResourceDetach {
-		return j.detach(ctx, resource, environment, provisioner, request)
+		return j.detach(ctx, resource, tenant, application, environment, provisioner, request)
 	}
 
 	provisioned, err := j.provision(ctx, provisioner, request)
 	if err != nil {
-		return j.fail(ctx, resource, err)
+		return j.fail(ctx, resource, tenant, application, environment, err)
 	}
 
 	key := tenant.Slug + "-" + application.Slug + "-" + environment.Name
 	if err := services.From(ctx).Secrets.Put(ctx, key, provisioned.Secrets); err != nil {
-		return j.fail(ctx, resource, err)
+		return j.fail(ctx, resource, tenant, application, environment, err)
 	}
 
 	git := services.From(ctx).GitOps
 	if len(provisioned.Manifests) > 0 && git.Enabled() {
 		if _, err := git.PutPlatformResourceManifests(ctx, provisioned.Manifests); err != nil {
-			return j.fail(ctx, resource, err)
+			return j.fail(ctx, resource, tenant, application, environment, err)
 		}
 	}
 
@@ -103,7 +109,13 @@ func (j ProvisionResource) Handle(ctx context.Context) error {
 		return err
 	}
 
-	return j.rerender(ctx, &environment)
+	if err := j.rerender(ctx, &environment); err != nil {
+		return err
+	}
+
+	j.notify(ctx, tenant, application, environment, j.successTitle(resource.Kind, application.Slug, environment.Name), resource.Kind)
+
+	return nil
 }
 
 func (j ProvisionResource) provision(ctx context.Context, provisioner provisioning.Provisioner, request provisioning.Request) (provisioning.Provisioned, error) {
@@ -114,15 +126,15 @@ func (j ProvisionResource) provision(ctx context.Context, provisioner provisioni
 	return provisioner.Provision(ctx, request)
 }
 
-func (j ProvisionResource) detach(ctx context.Context, resource models.EnvironmentResource, environment models.Environment, provisioner provisioning.Provisioner, request provisioning.Request) error {
+func (j ProvisionResource) detach(ctx context.Context, resource models.EnvironmentResource, tenant models.Tenant, application models.Application, environment models.Environment, provisioner provisioning.Provisioner, request provisioning.Request) error {
 	if err := provisioner.Deprovision(ctx, request); err != nil {
-		return j.fail(ctx, resource, err)
+		return j.fail(ctx, resource, tenant, application, environment, err)
 	}
 
 	key := request.Tenant + "-" + request.App + "-" + request.Environment
 	if names := resource.SecretNames.V; len(names) > 0 {
 		if err := services.From(ctx).Secrets.Delete(ctx, key, names...); err != nil {
-			return j.fail(ctx, resource, err)
+			return j.fail(ctx, resource, tenant, application, environment, err)
 		}
 	}
 
@@ -131,7 +143,7 @@ func (j ProvisionResource) detach(ctx context.Context, resource models.Environme
 		path := provisioning.ManifestPath(request, provisioning.Kind(resource.Kind))
 		if path != "" {
 			if _, err := git.DeletePlatformResourceManifests(ctx, []string{path}); err != nil {
-				return j.fail(ctx, resource, err)
+				return j.fail(ctx, resource, tenant, application, environment, err)
 			}
 		}
 	}
@@ -140,7 +152,20 @@ func (j ProvisionResource) detach(ctx context.Context, resource models.Environme
 		return err
 	}
 
-	return j.rerender(ctx, &environment)
+	// The environment is gone from the render input now, so this only removes
+	// the stored settings rows; a later attach recreates them with defaults.
+	if err := alerts.RemoveResourceDefaults(ctx, environment.ID, resource.Kind); err != nil {
+		slog.WarnContext(ctx, "could not remove resource alert rules", "environment", environment.ID, "kind", resource.Kind, "error", err)
+	}
+
+	if err := j.rerender(ctx, &environment); err != nil {
+		return err
+	}
+
+	title := resourceLabel(resource.Kind) + " detached from " + application.Slug + " · " + environment.Name
+	j.notify(ctx, tenant, application, environment, title, resource.Kind)
+
+	return nil
 }
 
 func (j ProvisionResource) rerender(ctx context.Context, environment *models.Environment) error {
@@ -151,7 +176,7 @@ func (j ProvisionResource) rerender(ctx context.Context, environment *models.Env
 	return event.Dispatch(ctx, events.EnvironmentUpdated{EnvironmentID: environment.ID})
 }
 
-func (j ProvisionResource) fail(ctx context.Context, resource models.EnvironmentResource, cause error) error {
+func (j ProvisionResource) fail(ctx context.Context, resource models.EnvironmentResource, tenant models.Tenant, application models.Application, environment models.Environment, cause error) error {
 	message := cause.Error()
 	_, err := db.Table("environment_resources").
 		WhereEq("id", resource.ID).
@@ -163,7 +188,78 @@ func (j ProvisionResource) fail(ctx context.Context, resource models.Environment
 		return err
 	}
 
+	if resource.Status != models.ResourceFailed {
+		title := resourceLabel(resource.Kind) + " " + j.failureAction() + " failed: " + redactCredentials(message)
+		j.notify(ctx, tenant, application, environment, title, resource.Kind)
+	}
+
 	return cause
+}
+
+func (j ProvisionResource) failureAction() string {
+	switch j.Action {
+	case ResourceRotate:
+		return "credential rotation"
+	case ResourceDetach:
+		return "detach"
+	default:
+		return "provisioning"
+	}
+}
+
+func (j ProvisionResource) successTitle(kind models.ResourceKind, app, environment string) string {
+	if j.Action == ResourceRotate {
+		return resourceLabel(kind) + " credentials rotated"
+	}
+
+	return resourceLabel(kind) + " attached to " + app + " · " + environment
+}
+
+func (j ProvisionResource) notify(ctx context.Context, tenant models.Tenant, application models.Application, environment models.Environment, title string, kind models.ResourceKind) {
+	label := strings.ToLower(resourceLabel(kind))
+	body := tenant.Slug + " · " + label + " was attached to " + application.Slug + " · " + environment.Name + ". The app redeploys with the new connection variables."
+	switch j.Action {
+	case ResourceRotate:
+		body = tenant.Slug + " · new " + label + " credentials are live in " + application.Slug + " · " + environment.Name + "."
+	case ResourceDetach:
+		body = tenant.Slug + " · " + label + " was detached from " + application.Slug + " · " + environment.Name + ". The app redeploys without it."
+	}
+
+	err := notify.Dispatch(ctx, services.From(ctx).Notify, tenant.ID, notify.Event{
+		Category: notify.CategoryResource,
+		Message: notify.Message{
+			Title: title,
+			Body:  body,
+			URL: strings.TrimRight(config.From(ctx).App.URL, "/") +
+				"/tenants/" + tenant.Slug + "/apps/" + application.Slug + "/envs/" + environment.Name,
+		},
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "resource notification failed", "tenant", tenant.Slug, "kind", kind, "error", err)
+	}
+}
+
+func resourceLabel(kind models.ResourceKind) string {
+	switch kind {
+	case models.ResourceDatabase:
+		return "Database"
+	case models.ResourceCache:
+		return "Cache"
+	case models.ResourceBucket:
+		return "Bucket"
+	case models.ResourceEmail:
+		return "Email"
+	default:
+		return "Resource"
+	}
+}
+
+var credentialPattern = regexp.MustCompile(`(//[^:/@\s]+):[^@\s]+@`)
+
+// redactCredentials keeps passwords that a driver may echo out of a failure
+// notification. Webhook and SMTP values never travel through this path.
+func redactCredentials(message string) string {
+	return credentialPattern.ReplaceAllString(message, "$1:***@")
 }
 
 func resourceScope(ctx context.Context, resource models.EnvironmentResource) (models.Tenant, models.Application, models.Environment, error) {

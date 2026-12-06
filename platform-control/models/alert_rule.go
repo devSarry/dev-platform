@@ -17,6 +17,13 @@ const (
 	AlertCPU       = "cpu"
 	AlertCustom    = "custom"
 
+	// Resource alerts exist only while the matching resource is attached.
+	AlertDatabaseDown        = "database_down"
+	AlertDatabaseConnections = "database_connections"
+	AlertDatabaseSize        = "database_size"
+	AlertCacheDown           = "cache_down"
+	AlertCacheMemory         = "cache_memory"
+
 	SeverityCritical = "critical"
 	SeverityWarning  = "warning"
 )
@@ -41,6 +48,30 @@ type AlertRule struct {
 // Muted reports whether the rule is disabled or muted at now.
 func (r AlertRule) Muted(now time.Time) bool {
 	return !r.Enabled || (r.MutedUntil != nil && r.MutedUntil.After(now))
+}
+
+// ResourceAlertKind returns the attached resource an alert key belongs to.
+func ResourceAlertKind(key string) (ResourceKind, bool) {
+	switch key {
+	case AlertDatabaseDown, AlertDatabaseConnections, AlertDatabaseSize:
+		return ResourceDatabase, true
+	case AlertCacheDown, AlertCacheMemory:
+		return ResourceCache, true
+	default:
+		return "", false
+	}
+}
+
+// ResourceAlertKeys lists the alert keys that belong to one resource kind.
+func ResourceAlertKeys(kind ResourceKind) []string {
+	switch kind {
+	case ResourceDatabase:
+		return []string{AlertDatabaseDown, AlertDatabaseConnections, AlertDatabaseSize}
+	case ResourceCache:
+		return []string{AlertCacheDown, AlertCacheMemory}
+	default:
+		return nil
+	}
 }
 
 type AlertRoute struct {
