@@ -1,7 +1,6 @@
 package identity
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,6 +23,8 @@ type Principal struct {
 	Name     string   `json:"name"`
 	Groups   []string `json:"groups"`
 	Provider string   `json:"provider"`
+
+	trustGroupNames bool
 }
 
 // Provider names an identity source. Sign-in always goes through SignIn.
@@ -42,7 +43,7 @@ func New(env *config.Env) (Provider, error) {
 
 		return NewStatic(staticFile(env))
 	case ProviderOIDC:
-		return nil, errors.New("identity: the oidc provider is not implemented yet")
+		return oidcFromEnv(env)
 	default:
 		return nil, fmt.Errorf("identity: unknown IDENTITY_PROVIDER %q (expected %q or %q)", name, ProviderStatic, ProviderOIDC)
 	}
@@ -92,6 +93,7 @@ func NewStatic(path string) (*Static, error) {
 			user.Groups = []string{}
 		}
 		user.Provider = ProviderStatic
+		user.trustGroupNames = true
 	}
 
 	return &Static{users: file.Users}, nil

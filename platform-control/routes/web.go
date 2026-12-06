@@ -13,6 +13,7 @@ import (
 	"app/handlers/dashboard"
 	"app/handlers/environments"
 	"app/handlers/manifests"
+	"app/handlers/oidc"
 	"app/handlers/sessions"
 	"app/handlers/tenants"
 )
@@ -21,6 +22,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
 		route.Get("/login", sessions.Create).Name("login")
 		route.Post("/login", sessions.Store)
+
+		route.Get("/auth/redirect", oidc.Create)
+		route.Get("/auth/callback", oidc.Show)
 	})
 
 	route.Post("/logout", sessions.Destroy).Middleware(auth.Authenticate{})

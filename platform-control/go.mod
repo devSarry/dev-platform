@@ -5,7 +5,10 @@ go 1.27
 ignore ./node_modules
 
 require (
+	github.com/coreos/go-oidc/v3 v3.22.0
+	github.com/go-jose/go-jose/v4 v4.1.8
 	go.laravel.com v0.2.0
+	golang.org/x/oauth2 v0.38.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 

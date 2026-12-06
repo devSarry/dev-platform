@@ -92,6 +92,7 @@ func share(r *web.Request) (inertia.Props, error) {
 	props := inertia.Props{
 		"app.name":     config.From(r).App.Name,
 		"flash.status": r.Session().Get("status"),
+		"flash.error":  r.Session().Get("error"),
 		"auth.user":    nil,
 		"nav.tenants":  []navTenant{},
 		"nav.tenant":   nil,

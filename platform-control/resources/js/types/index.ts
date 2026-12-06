@@ -98,7 +98,7 @@ export interface SharedProps {
         envs: NavEnv[];
         env: NavEnv | null;
     };
-    flash: { status?: string | null };
+    flash: { status?: string | null; error?: string | null };
     platform: { domainSuffix: string; cluster: string; secretStore: string };
     errors?: Record<string, string>;
     [key: string]: unknown;

@@ -65,7 +65,7 @@ func logicalGroups(ctx context.Context, principal Principal) ([]string, error) {
 			if !db.IsNotFound(err) {
 				return nil, err
 			}
-			if principal.Provider == ProviderStatic && !contains(groups, external) {
+			if principal.trustGroupNames && !contains(groups, external) {
 				groups = append(groups, external)
 			}
 

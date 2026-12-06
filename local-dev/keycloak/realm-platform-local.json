@@ -15,12 +15,15 @@
   ],
   "clients": [
     {
-      "clientId": "platform-portal",
+      "clientId": "platform-control",
       "enabled": true,
       "publicClient": false,
-      "secret": "platform-local-secret",
-      "redirectUris": ["http://localhost:8000/*"],
+      "secret": "platform-control-local-dev-secret",
+      "redirectUris": ["http://localhost:8000/auth/callback"],
       "webOrigins": ["http://localhost:8000"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
       "protocolMappers": [
         {
           "name": "groups",
@@ -44,7 +47,7 @@
       "email": "alice@dev.local",
       "firstName": "Alice",
       "lastName": "Owner",
-      "credentials": [{ "type": "password", "value": "devpass", "temporary": false }],
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
       "groups": ["/plat-platform-admin", "/plat-payments-owner", "/plat-sandbox-owner"]
     },
     {
@@ -53,7 +56,7 @@
       "email": "bob@dev.local",
       "firstName": "Bob",
       "lastName": "Developer",
-      "credentials": [{ "type": "password", "value": "devpass", "temporary": false }],
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
       "groups": ["/plat-payments-developer", "/plat-sandbox-developer"]
     },
     {
@@ -62,7 +65,7 @@
       "email": "carol@dev.local",
       "firstName": "Carol",
       "lastName": "Approver",
-      "credentials": [{ "type": "password", "value": "devpass", "temporary": false }],
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
       "groups": ["/plat-payments-developer", "/plat-payments-prod-deployer", "/plat-sandbox-developer", "/plat-sandbox-prod-deployer"]
     },
     {
@@ -71,7 +74,7 @@
       "email": "dan@dev.local",
       "firstName": "Dan",
       "lastName": "Viewer",
-      "credentials": [{ "type": "password", "value": "devpass", "temporary": false }],
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
       "groups": ["/plat-payments-viewer", "/plat-sandbox-viewer"]
     },
     {
@@ -80,7 +83,7 @@
       "email": "eve@dev.local",
       "firstName": "Eve",
       "lastName": "Outsider",
-      "credentials": [{ "type": "password", "value": "devpass", "temporary": false }],
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
       "groups": []
     }
   ]

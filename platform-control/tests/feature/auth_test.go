@@ -76,6 +76,10 @@ func TestUnknownIdentitiesCannotSignIn(t *testing.T) {
 		AssertGuest()
 }
 
+func TestTheOIDCRoutesAreUnavailableWithTheStaticProvider(t *testing.T) {
+	tests.New(t).Get("/auth/redirect").AssertNotFound()
+}
+
 func TestGuestPagesRedirectToLogin(t *testing.T) {
 	tests.New(t).Get("/").AssertRedirect("/login")
 }

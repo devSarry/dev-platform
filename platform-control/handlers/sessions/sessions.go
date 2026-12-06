@@ -25,8 +25,11 @@ func Create(r *web.Request) *web.Response {
 	provider := services.From(r).Identity
 
 	props := inertia.Props{"provider": provider.Name()}
-	if static, ok := provider.(*identity.Static); ok {
-		props["identities"] = static.Users()
+	switch p := provider.(type) {
+	case *identity.Static:
+		props["identities"] = p.Users()
+	case *identity.OIDC:
+		props["providerLabel"] = p.Label()
 	}
 
 	return inertia.Render("auth/Login", props)
