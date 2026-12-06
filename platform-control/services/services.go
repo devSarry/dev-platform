@@ -10,15 +10,17 @@ import (
 	"app/gitops"
 	"app/identity"
 	"app/images"
+	"app/provisioning"
 	"app/support/platform"
 )
 
 type Services struct {
-	Identity identity.Provider
-	GitOps   *gitops.GitOps
-	Registry images.Registry
-	Status   cluster.StatusReader
-	Platform platform.Settings
+	Identity     identity.Provider
+	GitOps       *gitops.GitOps
+	Registry     images.Registry
+	Status       cluster.StatusReader
+	Platform     platform.Settings
+	Provisioners provisioning.Set
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -44,12 +46,18 @@ func New(env *config.Env, app *laravel.App) Services {
 		panic(err)
 	}
 
+	provisioners, err := provisioning.New(provisioning.ConfigFromEnv(env))
+	if err != nil {
+		panic(err)
+	}
+
 	return Services{
-		Identity: provider,
-		GitOps:   git,
-		Registry: registry,
-		Status:   cluster.New(cluster.ConfigFromEnv(env)),
-		Platform: settings,
+		Identity:     provider,
+		GitOps:       git,
+		Registry:     registry,
+		Status:       cluster.New(cluster.ConfigFromEnv(env)),
+		Platform:     settings,
+		Provisioners: provisioners,
 	}
 }
 
