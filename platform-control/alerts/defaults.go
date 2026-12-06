@@ -18,6 +18,11 @@ type defaultRule struct {
 	alert     string
 	threshold float64
 	forDur    string
+	// resource is set for rules that render only while that resource is
+	// attached. Their severity is a warning except where criticalInProd says a
+	// prod environment should page.
+	resource       models.ResourceKind
+	criticalInProd bool
 }
 
 // The crash-loop rule measures restarts over a fixed 10m window but holds for
@@ -31,8 +36,20 @@ var defaultRules = []defaultRule{
 	{key: models.AlertCPU, name: "CPU saturation", alert: "HighCPU", threshold: 90, forDur: "15m"},
 }
 
+// resourceDefaultRules are created and rendered only while the environment
+// has a ready resource of that kind. The database size threshold is in GiB and
+// the connection and memory thresholds are percentages.
+var resourceDefaultRules = []defaultRule{
+	{key: models.AlertDatabaseDown, name: "Database down", alert: "DatabaseDown", forDur: "2m", resource: models.ResourceDatabase, criticalInProd: true},
+	{key: models.AlertDatabaseConnections, name: "Database connections", alert: "DatabaseConnectionsHigh", threshold: 80, forDur: "10m", resource: models.ResourceDatabase},
+	{key: models.AlertDatabaseSize, name: "Database size", alert: "DatabaseSizeHigh", threshold: 5, forDur: "5m", resource: models.ResourceDatabase},
+	{key: models.AlertCacheDown, name: "Cache down", alert: "CacheDown", forDur: "2m", resource: models.ResourceCache, criticalInProd: true},
+	{key: models.AlertCacheMemory, name: "Cache memory", alert: "CacheMemoryHigh", threshold: 90, forDur: "10m", resource: models.ResourceCache},
+}
+
 // EnsureDefaults creates the built-in rules an environment is missing. It is
-// idempotent and never overwrites edits.
+// idempotent and never overwrites edits. Resource rules are created only for
+// attached resources; removing the resource removes the rule's source state.
 func EnsureDefaults(ctx context.Context, tenantID int64) error {
 	applications, err := model.Query[models.Application]().
 		WhereEq("tenant_id", tenantID).
@@ -50,12 +67,19 @@ func EnsureDefaults(ctx context.Context, tenantID int64) error {
 		}
 
 		for _, environment := range environments {
-			severity := models.SeverityWarning
-			if environment.Tier == models.TierProd {
-				severity = models.SeverityCritical
+			attached, err := attachments(ctx, environment.ID)
+			if err != nil {
+				return err
 			}
 
-			for _, rule := range defaultRules {
+			rules := append([]defaultRule(nil), defaultRules...)
+			for _, rule := range resourceDefaultRules {
+				if _, ok := attached[rule.resource]; ok {
+					rules = append(rules, rule)
+				}
+			}
+
+			for _, rule := range rules {
 				_, _, err := model.FirstOrCreate[models.AlertRule](ctx,
 					db.Values{"environment_id": environment.ID, "key": rule.key},
 					db.Values{
@@ -65,7 +89,7 @@ func EnsureDefaults(ctx context.Context, tenantID int64) error {
 						"name":           rule.name,
 						"threshold":      rule.threshold,
 						"for_duration":   rule.forDur,
-						"severity":       severity,
+						"severity":       severityFor(rule, environment),
 						"enabled":        true,
 					},
 				)
@@ -77,6 +101,22 @@ func EnsureDefaults(ctx context.Context, tenantID int64) error {
 	}
 
 	return nil
+}
+
+func severityFor(rule defaultRule, environment models.Environment) string {
+	if rule.resource != "" {
+		if rule.criticalInProd && environment.Tier == models.TierProd {
+			return models.SeverityCritical
+		}
+
+		return models.SeverityWarning
+	}
+
+	if environment.Tier == models.TierProd {
+		return models.SeverityCritical
+	}
+
+	return models.SeverityWarning
 }
 
 // SpecFor builds the render spec for one environment, including its effective
@@ -104,8 +144,18 @@ func SpecFor(ctx context.Context, tenant models.Tenant, application models.Appli
 }
 
 // RulesFor returns the rules the environment currently uses, muted ones
-// included, for the settings UI.
+// included, for the settings UI. A resource rule is only visible while its
+// resource is attached.
 func RulesFor(ctx context.Context, tenant models.Tenant, application models.Application, environment models.Environment) ([]models.AlertRule, error) {
+	attached, err := attachments(ctx, environment.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	return scopedRules(ctx, tenant, application, environment, attached)
+}
+
+func scopedRules(ctx context.Context, tenant models.Tenant, application models.Application, environment models.Environment, attached map[models.ResourceKind]string) ([]models.AlertRule, error) {
 	all, err := model.Query[models.AlertRule]().
 		WhereEq("tenant_id", tenant.ID).
 		OrderBy("key").
@@ -117,6 +167,12 @@ func RulesFor(ctx context.Context, tenant models.Tenant, application models.Appl
 
 	rules := make([]models.AlertRule, 0, len(all))
 	for _, rule := range all {
+		if kind, ok := models.ResourceAlertKind(rule.Key); ok {
+			if _, attached := attached[kind]; !attached {
+				continue
+			}
+		}
+
 		switch {
 		case rule.EnvironmentID != nil && *rule.EnvironmentID == environment.ID:
 			rules = append(rules, rule)
@@ -131,7 +187,12 @@ func RulesFor(ctx context.Context, tenant models.Tenant, application models.Appl
 }
 
 func rulesFor(ctx context.Context, tenant models.Tenant, application models.Application, environment models.Environment) ([]Rule, error) {
-	stored, err := RulesFor(ctx, tenant, application, environment)
+	attached, err := attachments(ctx, environment.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	stored, err := scopedRules(ctx, tenant, application, environment, attached)
 	if err != nil {
 		return nil, err
 	}
@@ -143,23 +204,78 @@ func rulesFor(ctx context.Context, tenant models.Tenant, application models.Appl
 			continue
 		}
 
-		expr := BuildExpression(rule.Key, namespace(tenant, application, environment), rule.Threshold, rule.ForDuration)
-		if rule.Key == models.AlertCustom && rule.Expr != nil {
-			expr = *rule.Expr
-		}
-
-		results = append(results, Rule{
+		item := Rule{
 			Key:       rule.Key,
 			Name:      rule.Name,
 			Alert:     alertName(rule),
-			Expr:      expr,
 			Threshold: rule.Threshold,
 			For:       rule.ForDuration,
 			Severity:  rule.Severity,
-		})
+		}
+
+		if kind, ok := models.ResourceAlertKind(rule.Key); ok {
+			item.Target = attached[kind]
+			item.Expr = BuildResourceExpression(rule.Key, item.Target, rule.Threshold, rule.ForDuration)
+		} else {
+			item.Expr = BuildExpression(rule.Key, namespace(tenant, application, environment), rule.Threshold, rule.ForDuration)
+		}
+		if rule.Key == models.AlertCustom && rule.Expr != nil {
+			item.Expr = *rule.Expr
+		}
+
+		results = append(results, item)
 	}
 
 	return results, nil
+}
+
+// RemoveResourceDefaults deletes the stored rules for one resource kind once
+// the resource is detached. Renders also hide them, but deleting keeps the
+// settings rows in step with the deploy repository.
+func RemoveResourceDefaults(ctx context.Context, environmentID int64, kind models.ResourceKind) error {
+	keys := models.ResourceAlertKeys(kind)
+	if len(keys) == 0 {
+		return nil
+	}
+
+	_, err := db.Table("alert_rules").
+		WhereEq("environment_id", environmentID).
+		WhereIn("key", keys).
+		Delete(ctx)
+
+	return err
+}
+
+// attachments maps each ready resource kind to its environment-specific
+// target: the Postgres database name or the cache ACL user.
+func attachments(ctx context.Context, environmentID int64) (map[models.ResourceKind]string, error) {
+	resources, err := model.Query[models.EnvironmentResource]().
+		WhereEq("environment_id", environmentID).
+		WhereEq("status", string(models.ResourceReady)).
+		Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	attached := make(map[models.ResourceKind]string, len(resources))
+	for _, resource := range resources {
+		switch resource.Kind {
+		case models.ResourceDatabase:
+			name := resource.Env.V["DB_DATABASE"]
+			if name == "" {
+				name = resource.Summary.V["Database"]
+			}
+			attached[resource.Kind] = name
+		case models.ResourceCache:
+			user := resource.Env.V["REDIS_USERNAME"]
+			if user == "" {
+				user = strings.TrimSuffix(resource.Env.V["CACHE_PREFIX"], ":")
+			}
+			attached[resource.Kind] = user
+		}
+	}
+
+	return attached, nil
 }
 
 // ChannelsFor returns the application's routed channels, or the tenant's
@@ -225,6 +341,11 @@ var alertNamePattern = regexp.MustCompile(`[^A-Za-z0-9]+`)
 func alertName(rule models.AlertRule) string {
 	if rule.Key != models.AlertCustom {
 		for _, item := range defaultRules {
+			if item.key == rule.Key {
+				return item.alert
+			}
+		}
+		for _, item := range resourceDefaultRules {
 			if item.key == rule.Key {
 				return item.alert
 			}

@@ -8,6 +8,7 @@ import (
 
 	"go.laravel.com/httpclient"
 
+	"app/models"
 	"app/renderer"
 )
 
@@ -147,8 +148,13 @@ func plainTitle(rule Rule) string {
 }
 
 func plainDescription(rule Rule, namespace string) string {
-	if rule.Key == "custom" {
+	switch rule.Key {
+	case "custom":
 		return "Custom PromQL rule in " + namespace + ": " + rule.Expr
+	case models.AlertDatabaseDown:
+		return "The Postgres server behind " + namespace + " is down. The local exporters watch one shared server, so every environment with a database alerts together."
+	case models.AlertCacheDown:
+		return "The cache server behind " + namespace + " is down. The local exporters watch one shared Valkey server, so every environment with a cache alerts together."
 	}
 
 	return rule.Name + " crossed its threshold for " + rule.For + " in " + namespace + "."

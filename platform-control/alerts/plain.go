@@ -22,6 +22,16 @@ func Condition(rule models.AlertRule) string {
 		return "Memory above " + threshold + "% of the limit for " + rule.ForDuration
 	case models.AlertCPU:
 		return "CPU above " + threshold + "% of the limit for " + rule.ForDuration
+	case models.AlertDatabaseDown:
+		return "Database server unreachable (pg_up = 0) for " + rule.ForDuration
+	case models.AlertDatabaseConnections:
+		return "Database connections above " + threshold + "% of max_connections for " + rule.ForDuration
+	case models.AlertDatabaseSize:
+		return "Database size above " + threshold + " GiB for " + rule.ForDuration
+	case models.AlertCacheDown:
+		return "Cache server unreachable (redis_up = 0) for " + rule.ForDuration
+	case models.AlertCacheMemory:
+		return "Cache memory above " + threshold + "% of maxmemory for " + rule.ForDuration
 	case models.AlertCustom:
 		if rule.Expr != nil {
 			return *rule.Expr

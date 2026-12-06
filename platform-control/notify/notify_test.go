@@ -7,9 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	"go.laravel.com/db"
 	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
+	"go.laravel.com/model"
 
+	"app/database/factories"
+	"app/models"
 	"app/notify"
 	"app/secrets"
 	"app/tests"
@@ -96,4 +100,44 @@ func TestEmailChannelUsesTheFrameworkMailer(t *testing.T) {
 			strings.Contains(email.Text, "crashy · dev failed") &&
 			strings.Contains(email.Text, "http://localhost/tenants/a1demo")
 	})
+}
+
+func TestDispatchRoutesResourceChangesOnlyToChannelsThatAcceptThem(t *testing.T) {
+	client := tests.New(t)
+	tenant := client.Create(factories.Tenant)
+
+	on := models.NewNotificationChannel(tenant.ID, models.ChannelEmail, "Resource ops")
+	on.Emails = db.NewJSON([]string{"ops@dev.local"})
+	on.Categories = db.NewJSON(models.NotificationCategories{
+		Deployments: "off", Alerts: "off", EnvironmentChanges: "off", ResourceChanges: "on",
+	})
+	if err := model.Create(client.Context(), &on); err != nil {
+		t.Fatal(err)
+	}
+
+	off := models.NewNotificationChannel(tenant.ID, models.ChannelEmail, "Alerts only")
+	off.Emails = db.NewJSON([]string{"alerts@dev.local"})
+	off.Categories = db.NewJSON(models.NotificationCategories{
+		Deployments: "off", Alerts: "on", EnvironmentChanges: "off", ResourceChanges: "off",
+	})
+	if err := model.Create(client.Context(), &off); err != nil {
+		t.Fatal(err)
+	}
+
+	fake := notify.NewFake()
+	err := notify.Dispatch(client.Context(), fake, tenant.ID, notify.Event{
+		Category: notify.CategoryResource,
+		Message:  notify.Message{Title: "Database attached to payments-api · dev"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sent := fake.Sent()
+	if len(sent) != 1 || sent[0].Target.Name != "Resource ops" {
+		t.Fatalf("sent notifications are %+v, want only the resource-changes channel", sent)
+	}
+	if sent[0].Message.Title != "Database attached to payments-api · dev" {
+		t.Errorf("message title is %q", sent[0].Message.Title)
+	}
 }

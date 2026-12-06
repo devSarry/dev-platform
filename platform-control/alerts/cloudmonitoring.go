@@ -2,9 +2,12 @@ package alerts
 
 import (
 	"context"
+	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 
+	"app/models"
 	"app/renderer"
 )
 
@@ -51,15 +54,84 @@ func (c *cloudMonitoringBackend) Render(spec Spec) (renderer.Files, error) {
 	}
 
 	for _, rule := range spec.Rules {
-		objects = append(objects, alertPolicy(spec, rule, channelNames))
+		query, render := cloudQuery(rule)
+		if !render {
+			continue
+		}
+		objects = append(objects, alertPolicy(spec, rule, query, channelNames))
 	}
 
 	content, err := yamlDocument(objects...)
 	if err != nil {
 		return nil, err
 	}
+	if hasResourceRules(spec.Rules) {
+		content = append([]byte(cloudResourceNotes), content...)
+	}
 
 	return renderer.Files{directory + "/policies.yaml": content}, nil
+}
+
+// cloudResourceNotes documents how the local exporter rules map to Google
+// Cloud metrics. Cloud Monitoring renders through Managed Prometheus, whose
+// metric names are UTF-8 and therefore selected through __name__.
+const cloudResourceNotes = `# Managed resource rule mapping notes:
+# - database rules use Cloud SQL for Postgres metrics exported to Managed
+#   Prometheus as prometheus.googleapis.com/cloudsql_googleapis_com_database_*.
+#   The local expression selects one environment database by datname; here the
+#   filter is database_id, which Cloud SQL fills with project:instance:database.
+# - cache_down uses absent() on the Memorystore uptime series. Cloud Monitoring
+#   exposes no up gauge for Memorystore, so a missing series is the equivalent
+#   signal.
+# - cache_memory is not rendered on GCP: Memorystore publishes used memory but
+#   no maxmemory setting to compare it against.
+`
+
+func hasResourceRules(rules []Rule) bool {
+	for _, rule := range rules {
+		if rule.Target != "" {
+			return true
+		}
+	}
+
+	return false
+}
+
+// cloudQuery translates a resource rule to its Managed Prometheus equivalent.
+// Application rules already use metric names that exist in Managed Prometheus.
+func cloudQuery(rule Rule) (string, bool) {
+	switch rule.Key {
+	case models.AlertDatabaseDown:
+		return managedMetric("cloudsql_googleapis_com_database_up", "database_id", rule.Target) + " == 0", true
+	case models.AlertDatabaseConnections:
+		return fmt.Sprintf(
+			"100 * max(%s) / clamp_min(max(%s), 1) > %s",
+			managedMetric("cloudsql_googleapis_com_database_postgresql_num_backends", "database_id", rule.Target),
+			managedMetric("cloudsql_googleapis_com_database_postgresql_settings_max_connections", "", ""),
+			formatFloat(rule.Threshold),
+		), true
+	case models.AlertDatabaseSize:
+		return fmt.Sprintf(
+			"%s > %s",
+			managedMetric("cloudsql_googleapis_com_database_disk_bytes_used", "database_id", rule.Target),
+			formatFloat(rule.Threshold*1024*1024*1024),
+		), true
+	case models.AlertCacheDown:
+		return "absent(" + managedMetric("redis_googleapis_com_instance_uptime", "instance_id", rule.Target) + ")", true
+	case models.AlertCacheMemory:
+		return "", false
+	default:
+		return rule.Expr, true
+	}
+}
+
+func managedMetric(name, label, value string) string {
+	matchers := []string{`__name__="prometheus.googleapis.com/` + name + `/gauge"`}
+	if label != "" {
+		matchers = append(matchers, label+"="+strconv.Quote(value))
+	}
+
+	return "{" + strings.Join(matchers, ",") + "}"
 }
 
 func (c *cloudMonitoringBackend) Active(ctx context.Context, tenant string) ([]ActiveAlert, error) {
@@ -79,7 +151,7 @@ func notificationChannel(name, kind, displayName string, labels map[string]strin
 	}
 }
 
-func alertPolicy(spec Spec, rule Rule, channelNames []string) monitoringAlertPolicyManifest {
+func alertPolicy(spec Spec, rule Rule, query string, channelNames []string) monitoringAlertPolicyManifest {
 	refs := make([]monitoringChannelRef, 0, len(channelNames))
 	for _, name := range channelNames {
 		refs = append(refs, monitoringChannelRef{Name: name})
@@ -96,7 +168,7 @@ func alertPolicy(spec Spec, rule Rule, channelNames []string) monitoringAlertPol
 			Conditions: []monitoringCondition{{
 				DisplayName: rule.Alert,
 				ConditionPrometheusQueryLanguage: monitoringPromQL{
-					Query:    rule.Expr,
+					Query:    query,
 					Duration: Duration(rule.For),
 				},
 			}},

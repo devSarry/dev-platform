@@ -26,12 +26,15 @@ type ActiveAlert struct {
 	Since       time.Time `json:"since"`
 }
 
-// Rule is one alert rule in backend-neutral form.
+// Rule is one alert rule in backend-neutral form. Target names the resource a
+// resource rule inspects (the environment database or cache), and is empty for
+// application rules.
 type Rule struct {
 	Key       string
 	Name      string
 	Alert     string
 	Expr      string
+	Target    string
 	Threshold float64
 	For       string
 	Severity  string

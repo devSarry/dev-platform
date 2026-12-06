@@ -52,6 +52,9 @@ done
 echo "==> Seeding local ESO secrets from local-dev/.env.local"
 "$ROOT_DIR/scripts/local-seed-secrets.sh"
 
+echo "==> Ensuring read-only monitoring roles on Postgres and Valkey"
+"$ROOT_DIR/scripts/ensure-monitoring-roles.sh"
+
 echo "==> Seeding local Forgejo repos (platform-infra, sandbox-deploy)"
 "$ROOT_DIR/scripts/local-seed-git.sh"
 

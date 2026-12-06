@@ -36,6 +36,19 @@ import (
 const (
 	RequestCountMetric   = "http_server_request_duration_seconds_count"
 	RequestLatencyMetric = "http_server_request_duration_seconds_bucket"
+
+	// Managed resource exporter metrics. postgres-exporter scrapes the shared
+	// local Postgres server and redis-exporter scrapes Valkey; on GCP the same
+	// alert expressions map to Cloud SQL and Memorystore through Managed
+	// Prometheus naming (see alerts/cloudmonitoring.go).
+	PostgresUpMetric            = "pg_up"
+	PostgresBackendsMetric      = "pg_stat_database_numbackends"
+	PostgresDatabaseSizeMetric  = "pg_database_size_bytes"
+	PostgresMaxConnections      = "pg_settings_max_connections"
+	RedisUpMetric               = "redis_up"
+	RedisConnectedClientsMetric = "redis_connected_clients"
+	RedisMemoryUsedMetric       = "redis_memory_used_bytes"
+	RedisMaxMemoryMetric        = "redis_config_maxmemory"
 )
 
 const (

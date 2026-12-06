@@ -17,6 +17,7 @@ import (
 	"app/gitops"
 	"app/jobs"
 	"app/models"
+	"app/notify"
 	"app/provisioning"
 	"app/renderer"
 	"app/secrets"
@@ -38,6 +39,9 @@ func TestOwnerAttachesADatabaseAndTheJobStoresItsCredentials(t *testing.T) {
 	services.From(client.Context()).Provisioners = database.Set()
 	store := secrets.NewFake()
 	services.From(client.Context()).Secrets = store
+	notifications := notify.NewFake()
+	services.From(client.Context()).Notify = notifications
+	resourceChangesChannel(t, client, tenant)
 
 	root := t.TempDir()
 	services.From(client.Context()).GitOps = gitops.NewWithHost(
@@ -89,6 +93,11 @@ func TestOwnerAttachesADatabaseAndTheJobStoresItsCredentials(t *testing.T) {
 	if updated.SecretsGeneration != 1 {
 		t.Errorf("secrets generation is %d, want 1", updated.SecretsGeneration)
 	}
+
+	sent := notifications.Sent()
+	if len(sent) != 1 || sent[0].Message.Title != "Database attached to payments-api · dev" {
+		t.Fatalf("notifications are %+v, want one database-attached message", sent)
+	}
 	queued.AssertPushed(func(job queuetest.Job[jobs.SyncTenant]) bool {
 		return job.Job.TenantID == tenant.ID
 	})
@@ -136,6 +145,9 @@ func TestDevelopersRotateCredentialsOutsideProd(t *testing.T) {
 	services.From(client.Context()).Provisioners = database.Set()
 	store := secrets.NewFake()
 	services.From(client.Context()).Secrets = store
+	notifications := notify.NewFake()
+	services.From(client.Context()).Notify = notifications
+	resourceChangesChannel(t, client, tenant)
 
 	devResource := client.Create(factories.EnvironmentResource.For("environment", environment))
 	prodResource := client.Create(factories.EnvironmentResource.For("environment", prod))
@@ -155,6 +167,9 @@ func TestDevelopersRotateCredentialsOutsideProd(t *testing.T) {
 		t.Fatalf("rotated value is %q (present %v)", stored, ok)
 	}
 	client.AssertDatabaseHas("audit_events", db.Values{"action": "resource.rotated"})
+	if sent := notifications.Sent(); len(sent) != 1 || sent[0].Message.Title != "Database credentials rotated" {
+		t.Fatalf("notifications are %+v, want one rotation message", sent)
+	}
 
 	client.ActingAs(&bob).
 		PutJSON("/tenants/payments/apps/payments-api/envs/prod/resources/"+itoa(prodResource.ID), map[string]any{}).
@@ -183,6 +198,9 @@ func TestDetachingRemovesCredentialsRowAndRendersTheEnvironmentWithoutThem(t *te
 		"DB_PASSWORD":  "super-secret",
 	})
 	services.From(client.Context()).Secrets = store
+	notifications := notify.NewFake()
+	services.From(client.Context()).Notify = notifications
+	resourceChangesChannel(t, client, tenant)
 
 	root := t.TempDir()
 	services.From(client.Context()).GitOps = gitops.NewWithHost(
@@ -230,6 +248,10 @@ func TestDetachingRemovesCredentialsRowAndRendersTheEnvironmentWithoutThem(t *te
 		t.Errorf("secrets generation is %d, want 1", updated.SecretsGeneration)
 	}
 
+	if sent := notifications.Sent(); len(sent) != 1 || sent[0].Message.Title != "Database detached from payments-api · dev" {
+		t.Fatalf("notifications are %+v, want one detach message", sent)
+	}
+
 	client.Attempt(jobs.SyncTenant{TenantID: tenant.ID, Reason: "resource-detached"}).AssertSucceeded()
 
 	config := bareShow(t, filepath.Join(root, "payments-deploy.git"), "apps/payments-api/envs/dev/infra/config.yaml")
@@ -251,6 +273,9 @@ func TestFailedProvisioningMarksTheResourceFailed(t *testing.T) {
 	services.From(client.Context()).Provisioners = database.Set()
 	store := secrets.NewFake()
 	services.From(client.Context()).Secrets = store
+	notifications := notify.NewFake()
+	services.From(client.Context()).Notify = notifications
+	resourceChangesChannel(t, client, tenant)
 	database.Err = errors.New("database is unavailable")
 	queuetest.New(client)
 
@@ -270,6 +295,14 @@ func TestFailedProvisioningMarksTheResourceFailed(t *testing.T) {
 	}
 	if _, ok := storedValue(t, store, "payments-payments-api-dev", "DATABASE_PASSWORD"); ok {
 		t.Error("a failed provision must not store credentials")
+	}
+
+	sent := notifications.Sent()
+	if len(sent) != 1 || !strings.Contains(sent[0].Message.Title, "Database provisioning failed: database is unavailable") {
+		t.Fatalf("notifications are %+v, want a provisioning-failure message", sent)
+	}
+	if strings.Contains(sent[0].Message.Title+sent[0].Message.Body, "super-secret") {
+		t.Errorf("notification leaks a secret value: %+v", sent[0])
 	}
 }
 
@@ -433,6 +466,19 @@ func TestEnvironmentsWithAttachedResourcesCannotBeDeleted(t *testing.T) {
 		Delete(path).
 		AssertRedirect("/tenants/payments/apps/payments-api")
 	client.AssertModelMissing(&environment)
+}
+
+func resourceChangesChannel(t *testing.T, client *laraveltest.Client, tenant models.Tenant) {
+	t.Helper()
+
+	channel := models.NewNotificationChannel(tenant.ID, models.ChannelEmail, "Resource changes")
+	channel.Emails = db.NewJSON([]string{"ops@dev.local"})
+	channel.Categories = db.NewJSON(models.NotificationCategories{
+		Deployments: "off", Alerts: "off", EnvironmentChanges: "off", ResourceChanges: "on",
+	})
+	if err := model.Create(client.Context(), &channel); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func storedValue(t *testing.T, store *secrets.Fake, key, name string) (string, bool) {
