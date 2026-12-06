@@ -53,7 +53,7 @@ func TestSigningInUpsertsTheUserAndRecordsAnAuditEvent(t *testing.T) {
 	if user.Provider != "static" {
 		t.Errorf("provider is %q, want static", user.Provider)
 	}
-	if want := []string{"plat-payments-owner", "plat-sandbox-owner"}; !slices.Equal(user.Groups.V, want) {
+	if want := []string{"plat-platform-admin", "plat-payments-owner", "plat-sandbox-owner"}; !slices.Equal(user.Groups.V, want) {
 		t.Errorf("groups are %v, want %v", user.Groups.V, want)
 	}
 

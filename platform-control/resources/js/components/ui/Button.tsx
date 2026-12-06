@@ -11,10 +11,10 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variants: Record<ButtonVariant, string> = {
-    primary: 'bg-shade-12 text-shade-1 shadow-field hover:bg-shade-11 active:bg-shade-12',
+    primary: 'bg-blue-600 text-white shadow-sm hover:bg-blue-700 active:bg-blue-700',
     accent: 'bg-cloud text-white shadow-field hover:bg-cloud-hover active:bg-cloud-active',
     secondary:
-        'border border-hairline bg-surface-raised text-ink shadow-field hover:border-shade-8 hover:bg-surface-sunken active:bg-surface-sunken',
+        'border border-zinc-300 bg-white text-zinc-900 shadow-sm hover:border-zinc-400 hover:bg-zinc-50 active:bg-zinc-50',
     ghost: 'text-body hover:bg-shade-3 hover:text-ink active:bg-shade-4',
     danger: 'bg-danger text-white shadow-field hover:bg-danger/90 active:bg-danger',
 };

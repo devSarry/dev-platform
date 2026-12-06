@@ -10,7 +10,8 @@
     { "name": "plat-payments-owner" },
     { "name": "plat-payments-developer" },
     { "name": "plat-payments-prod-deployer" },
-    { "name": "plat-payments-viewer" }
+    { "name": "plat-payments-viewer" },
+    { "name": "plat-platform-admin" }
   ],
   "clients": [
     {
@@ -44,7 +45,7 @@
       "firstName": "Alice",
       "lastName": "Owner",
       "credentials": [{ "type": "password", "value": "devpass", "temporary": false }],
-      "groups": ["/plat-payments-owner", "/plat-sandbox-owner"]
+      "groups": ["/plat-platform-admin", "/plat-payments-owner", "/plat-sandbox-owner"]
     },
     {
       "username": "bob",

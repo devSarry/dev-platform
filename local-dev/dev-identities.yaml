@@ -5,6 +5,7 @@ users:
     email: alice@dev.local
     name: Alice Owner
     groups:
+      - plat-platform-admin
       - plat-payments-owner
       - plat-sandbox-owner
   - id: dev-bob

@@ -35,8 +35,8 @@ func TestStaticProviderLoadsTheDevelopmentIdentities(t *testing.T) {
 	if alice.Email != "alice@dev.local" || alice.Name != "Alice Owner" {
 		t.Errorf("alice is %+v, want alice@dev.local / Alice Owner", alice)
 	}
-	if len(alice.Groups) != 2 || alice.Groups[0] != "plat-payments-owner" {
-		t.Errorf("alice's groups are %v, want the payments and sandbox owner groups", alice.Groups)
+	if len(alice.Groups) != 3 || alice.Groups[0] != "plat-platform-admin" {
+		t.Errorf("alice's groups are %v, want the platform admin and owner groups", alice.Groups)
 	}
 
 	if _, ok := static.Find("nobody"); ok {

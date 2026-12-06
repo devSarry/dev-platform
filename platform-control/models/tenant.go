@@ -19,6 +19,14 @@ const (
 
 var roles = []Role{RoleOwner, RoleDeveloper, RoleProdDeployer, RoleViewer}
 
+// PlatformAdminGroup is the logical group for platform administrators.
+const PlatformAdminGroup = "plat-platform-admin"
+
+// AllRoles returns every tenant role in a stable order.
+func AllRoles() []Role {
+	return append([]Role(nil), roles...)
+}
+
 type Tenant struct {
 	ID          int64     `json:"id"`
 	Slug        string    `json:"slug"`
@@ -86,6 +94,14 @@ func (u *User) CanEditOverrides(t Tenant) bool {
 	return u.HasRole(t, RoleOwner) || u.HasRole(t, RoleDeveloper)
 }
 
+func (u *User) CanEditApplicationSettings(t Tenant) bool {
+	return u.HasRole(t, RoleOwner) || u.HasRole(t, RoleDeveloper)
+}
+
+func (u *User) IsPlatformAdmin() bool {
+	return u.HasGroup(PlatformAdminGroup)
+}
+
 func ViewTenant(t Tenant) auth.Ability[User] {
 	return func(_ context.Context, u *User) error {
 		return auth.Allow(u.CanViewTenant(t))
@@ -113,5 +129,17 @@ func DeployToEnvironment(t Tenant, e Environment) auth.Ability[User] {
 func EditOverrides(t Tenant) auth.Ability[User] {
 	return func(_ context.Context, u *User) error {
 		return auth.Allow(u.CanEditOverrides(t))
+	}
+}
+
+func EditApplicationSettings(t Tenant) auth.Ability[User] {
+	return func(_ context.Context, u *User) error {
+		return auth.Allow(u.CanEditApplicationSettings(t))
+	}
+}
+
+func CreateTenant() auth.Ability[User] {
+	return func(_ context.Context, u *User) error {
+		return auth.Allow(u != nil && u.IsPlatformAdmin())
 	}
 }

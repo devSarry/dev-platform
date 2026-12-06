@@ -21,14 +21,14 @@ export default function Login({ provider, identities = [] }: Props) {
     const staticProvider = provider === 'static';
 
     return (
-        <div className="flex min-h-screen items-center justify-center bg-surface-sunken px-6 py-12">
+        <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-6 py-12">
             <div className="w-full max-w-xl">
                 <div className="mb-6 text-center">
-                    <span className="text-[11px] font-semibold tracking-wider text-muted uppercase">{app.name}</span>
+                    <span className="text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">{app.name}</span>
                     <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em]">
                         Sign in to the developer platform
                     </h1>
-                    <p className="mt-1.5 text-sm text-body">
+                    <p className="mt-1.5 text-sm text-zinc-500">
                         {staticProvider
                             ? 'Choose a local development identity to continue.'
                             : 'Continue with your organization account.'}
@@ -64,10 +64,12 @@ export default function Login({ provider, identities = [] }: Props) {
                                                 className="w-full justify-between text-left"
                                             >
                                                 <span className="min-w-0">
-                                                    <span className="block text-sm font-medium text-ink">
+                                                    <span className="block text-sm font-medium text-zinc-900">
                                                         {identity.name}
                                                     </span>
-                                                    <span className="block text-xs text-body">{identity.email}</span>
+                                                    <span className="block text-xs text-zinc-500">
+                                                        {identity.email}
+                                                    </span>
                                                     <span className="mt-2 flex flex-wrap gap-1.5">
                                                         {identity.groups.length === 0 ? (
                                                             <Badge tone="neutral">no groups</Badge>
@@ -80,7 +82,9 @@ export default function Login({ provider, identities = [] }: Props) {
                                                         )}
                                                     </span>
                                                 </span>
-                                                <span className="shrink-0 text-xs font-medium text-body">Sign in</span>
+                                                <span className="shrink-0 text-xs font-medium text-zinc-500">
+                                                    Sign in
+                                                </span>
                                             </Button>
                                         ))}
                                     </div>
@@ -91,7 +95,7 @@ export default function Login({ provider, identities = [] }: Props) {
                                         <Button type="button" variant="secondary" className="w-full" disabled>
                                             Sign in with Keycloak / Entra
                                         </Button>
-                                        <p className="mt-2 text-center text-xs text-body">
+                                        <p className="mt-2 text-center text-xs text-zinc-500">
                                             Single sign-on is available when the OIDC provider is configured.
                                         </p>
                                     </div>
