@@ -37,7 +37,7 @@ Each wave-1+ agent works in its own git worktree (`~/.local/share/opencode/workt
 | A1 | Team-managed alerts + notification channels (Slack, email): PrometheusRule/Alertmanager or Cloud Monitoring | 2 | `ses_db42b46feffeYU1cECiqFJTy4t` | done | screenshots reviewed; crash-loop paged Slack + email in 4m34s (target < 5 min); orchestrator renumbered migrations, merged with R3 (test helper + fake signature fixes), live page check on main | merged into main |
 | T1 | Tenant Overview tab (environments table with requests/errors, alerts, active previews) | 2 | `ses_db53c285effe2ffvckH6QvG79u` | done | screenshot vs reference; suite green on main after merge | merged into main |
 | E1 | Edge network drawer (response rules, firewall, cache) + custom domains | 3 | — | planned | | |
-| X1 | Commands tab: one-off commands rendered as Jobs in Git (Flux applies), live output | 3 | `ses_db3eee106ffe6XvKoFt4GFG11Q` | running (worktree wave3/x1-commands) | | |
+| X1 | Commands tab: one-off commands rendered as Jobs in Git (Flux applies), live output | 3 | `ses_db3eee106ffe6XvKoFt4GFG11Q` | done | screenshots reviewed; live runs: migrate/report exit 0, bad command exit 1 with output; prune after 1h verified; suite green on main after merge | merged into main |
 | A2 | Resource health alerts (postgres/redis exporters, DB/cache rules) + resource-change notifications | 3 | `ses_db3ee9dadffeKMvDT0JRUw9HwU` | running (worktree wave3/a2-resource-alerts) | | |
 | O1 | Create-application wizard: import repo / use template, framework detection | 4 | — | planned | | |
 | O2 | Deploy hook + API tokens + CI integration panel + local CI (Forgejo Actions) | 4 | — | planned | | |
