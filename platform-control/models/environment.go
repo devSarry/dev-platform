@@ -47,6 +47,7 @@ type Environment struct {
 	Status          EnvironmentStatus          `json:"status" db:",default"`
 	StatusMessage   *string                    `json:"status_message"`
 	URL             *string                    `json:"url" db:"url"`
+	LatestRevision  *string                    `json:"latest_revision"`
 	StatusCheckedAt *time.Time                 `json:"status_checked_at"`
 	CreatedAt       time.Time                  `json:"created_at"`
 	UpdatedAt       time.Time                  `json:"updated_at"`

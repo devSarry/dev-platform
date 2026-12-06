@@ -25,3 +25,7 @@ type EnvironmentDeleted struct {
 	ApplicationID int64
 	Name          string
 }
+
+type DeploymentCreated struct {
+	DeploymentID int64
+}

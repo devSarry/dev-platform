@@ -10,28 +10,34 @@ import (
 )
 
 type Settings struct {
-	DomainSuffix    string
-	Cluster         string
-	RBACSubjects    string
-	WorkforcePoolID string
-	SecretStoreName string
+	DomainSuffix       string
+	Cluster            string
+	RBACSubjects       string
+	WorkforcePoolID    string
+	SecretStoreName    string
+	RegistryHost       string
+	RegistryExampleOrg string
 }
 
 var current = Settings{
-	DomainSuffix:    "127.0.0.1.sslip.io",
-	Cluster:         "local",
-	RBACSubjects:    "local",
-	SecretStoreName: "platform-secrets",
+	DomainSuffix:       "127.0.0.1.sslip.io",
+	Cluster:            "local",
+	RBACSubjects:       "local",
+	SecretStoreName:    "platform-secrets",
+	RegistryHost:       "localhost:5001",
+	RegistryExampleOrg: "sample",
 }
 
 // Configure reads the platform settings from the application environment.
 func Configure(env *config.Env) {
 	current = Settings{
-		DomainSuffix:    env.String("PLATFORM_DOMAIN_SUFFIX", current.DomainSuffix),
-		Cluster:         env.String("GITOPS_CLUSTER", current.Cluster),
-		RBACSubjects:    env.String("RBAC_SUBJECTS", current.RBACSubjects),
-		WorkforcePoolID: env.String("WORKFORCE_POOL_ID", current.WorkforcePoolID),
-		SecretStoreName: env.String("PLATFORM_SECRET_STORE", current.SecretStoreName),
+		DomainSuffix:       env.String("PLATFORM_DOMAIN_SUFFIX", current.DomainSuffix),
+		Cluster:            env.String("GITOPS_CLUSTER", current.Cluster),
+		RBACSubjects:       env.String("RBAC_SUBJECTS", current.RBACSubjects),
+		WorkforcePoolID:    env.String("WORKFORCE_POOL_ID", current.WorkforcePoolID),
+		SecretStoreName:    env.String("PLATFORM_SECRET_STORE", current.SecretStoreName),
+		RegistryHost:       env.String("IMAGE_REGISTRY_HOST", current.RegistryHost),
+		RegistryExampleOrg: env.String("IMAGE_REGISTRY_EXAMPLE_ORG", current.RegistryExampleOrg),
 	}
 }
 

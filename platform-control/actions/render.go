@@ -16,8 +16,9 @@ func RenderOptions(context.Context) renderer.Options {
 	return renderer.Options{SubjectFormatter: platform.Current().SubjectFormatter()}
 }
 
-// RenderInput builds the renderer's tenant document from the database. Images
-// stay empty until deployments exist; the rendered output is the desired state.
+// RenderInput builds the renderer's tenant document from the database. An
+// environment's active deployment supplies the image the renderer pins by
+// digest.
 func RenderInput(ctx context.Context, tenant models.Tenant) (renderer.Tenant, error) {
 	applications, err := model.Query[models.Application]().
 		WhereEq("tenant_id", tenant.ID).
@@ -42,7 +43,12 @@ func RenderInput(ctx context.Context, tenant models.Tenant) (renderer.Tenant, er
 			Environments: make([]renderer.Environment, 0, len(environments)),
 		}
 		for _, environment := range environments {
-			app.Environments = append(app.Environments, renderer.Environment{
+			deployment, err := environment.ActiveDeployment(ctx)
+			if err != nil {
+				return renderer.Tenant{}, err
+			}
+
+			item := renderer.Environment{
 				Tenant:      tenant.Slug,
 				App:         application.Slug,
 				Name:        environment.Name,
@@ -50,7 +56,15 @@ func RenderInput(ctx context.Context, tenant models.Tenant) (renderer.Tenant, er
 				Cluster:     environment.Cluster,
 				Env:         environment.Env.V,
 				ScaleToZero: environment.ScaleToZero,
-			})
+			}
+			if deployment != nil {
+				item.Image = &renderer.Image{
+					Repository: deployment.ImageRepository,
+					Digest:     deployment.ImageDigest,
+				}
+			}
+
+			app.Environments = append(app.Environments, item)
 		}
 
 		input.Apps = append(input.Apps, app)

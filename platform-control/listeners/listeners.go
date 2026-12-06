@@ -9,4 +9,5 @@ var All = []laravel.Listener{
 	laravel.Listen(SyncTenantOnEnvironmentCreated),
 	laravel.Listen(SyncTenantOnEnvironmentUpdated),
 	laravel.Listen(SyncTenantOnEnvironmentDeleted),
+	laravel.Listen(DeployOnDeploymentCreated),
 }

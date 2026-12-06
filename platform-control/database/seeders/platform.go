@@ -21,12 +21,19 @@ func platform(ctx context.Context) error {
 		return err
 	}
 
-	application, err := seedPaymentsAPI(ctx, payments)
+	paymentsAPI, err := seedPaymentsAPI(ctx, payments)
 	if err != nil {
 		return err
 	}
+	if err := seedEnvironment(ctx, paymentsAPI, "dev", models.TierDev); err != nil {
+		return err
+	}
 
-	if err := seedEnvironment(ctx, application, "dev", models.TierDev); err != nil {
+	helloDjango, err := seedHelloDjango(ctx, sandbox)
+	if err != nil {
+		return err
+	}
+	if err := seedEnvironment(ctx, helloDjango, "dev", models.TierDev); err != nil {
 		return err
 	}
 
@@ -58,6 +65,30 @@ func seedPaymentsAPI(ctx context.Context, tenant models.Tenant) (models.Applicat
 		db.Values{
 			"name":     "Payments API",
 			"runtime":  models.RuntimeDotnet,
+			"settings": db.NewJSON(settings),
+		},
+	)
+
+	return application, err
+}
+
+func seedHelloDjango(ctx context.Context, tenant models.Tenant) (models.Application, error) {
+	settings := renderer.AppSettings{
+		APIVersion: renderer.AppAPIVersion,
+		Kind:       renderer.AppKind,
+		Name:       "hello-django",
+		Runtime:    string(models.RuntimePython),
+		Processes: map[string]renderer.Process{
+			"web": {Type: "web", Port: 8080, HealthCheck: "/healthz", CPU: "250m", Memory: "256Mi"},
+		},
+		Env: renderer.EnvSettings{Plain: map[string]string{"DJANGO_ALLOWED_HOSTS": "*"}},
+	}
+
+	application, _, err := model.FirstOrCreate[models.Application](ctx,
+		db.Values{"tenant_id": tenant.ID, "slug": "hello-django"},
+		db.Values{
+			"name":     "Hello Django",
+			"runtime":  models.RuntimePython,
 			"settings": db.NewJSON(settings),
 		},
 	)

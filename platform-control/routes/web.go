@@ -11,7 +11,9 @@ import (
 	"app/handlers/applications"
 	"app/handlers/appsettings"
 	"app/handlers/dashboard"
+	"app/handlers/deployments"
 	"app/handlers/environments"
+	"app/handlers/envstatus"
 	"app/handlers/manifests"
 	"app/handlers/oidc"
 	"app/handlers/sessions"
@@ -50,7 +52,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/tenants/{tenant:slug}/apps/{app:slug}/envs", environments.Store).Name("environments.store")
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}", environments.Show).Name("environments.show")
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings", environments.Edit).Name("environments.settings")
-		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/deployments", environments.Deployments).Name("environments.deployments")
+		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/deployments", deployments.Index).Name("environments.deployments")
+		route.Post("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/deployments", deployments.Store).Name("deployments.store")
+		route.Post("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/status", envstatus.Store).Name("environments.status")
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/manifests", manifests.ShowEnvironment).Name("environments.manifests")
 		route.Put("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}", environments.Update).Name("environments.update")
 		route.Delete("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}", environments.Destroy).Name("environments.destroy")

@@ -5,10 +5,8 @@ metadata:
   name: payments-api-quota
 spec:
   hard:
-    limits.memory: 8Gi
     pods: "20"
     requests.cpu: "2"
-    requests.memory: 4Gi
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

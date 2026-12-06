@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/events"
+	deploymentdata "app/handlers/deployments"
 	"app/models"
 	"app/renderer"
 	"app/support/platform"
@@ -125,13 +126,27 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	deployments, err := deploymentdata.Latest(r, application, environment.ID, 5)
+	if err != nil {
+		return web.Fail(err)
+	}
+	active, err := environment.ActiveDeployment(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	settingsChanged := active != nil && application.SettingsVersion > active.ConfigGeneration
+
 	return inertia.Render("environments/Show", inertia.Props{
-		"tenant":      newTenantView(tenant),
-		"application": newApplicationView(application),
-		"settings":    newSettingsView(application),
-		"environment": newEnvironmentView(tenant, application, environment),
+		"tenant":            newTenantView(tenant),
+		"application":       newApplicationView(application),
+		"settings":          newSettingsView(application),
+		"environment":       newEnvironmentView(tenant, application, environment),
+		"deployments":       deploymentdata.Views(application, deployments),
+		"settings_changed":  settingsChanged,
+		"image_placeholder": deploymentdata.Placeholder(application),
 		"can": map[string]bool{
 			"manage": models.CurrentUser(r).CanManageEnvironments(tenant),
+			"deploy": models.CurrentUser(r).CanDeployTo(tenant, environment),
 		},
 	})
 }
@@ -395,6 +410,7 @@ type environmentView struct {
 	Status          string       `json:"status"`
 	StatusMessage   *string      `json:"status_message"`
 	URL             *string      `json:"url"`
+	LatestRevision  *string      `json:"latest_revision"`
 	StatusCheckedAt *time.Time   `json:"status_checked_at"`
 	Namespace       string       `json:"namespace"`
 	Env             []envVarView `json:"env"`
@@ -416,25 +432,9 @@ func newEnvironmentView(tenant models.Tenant, application models.Application, en
 		Status:          string(environment.Status),
 		StatusMessage:   environment.StatusMessage,
 		URL:             environment.URL,
+		LatestRevision:  environment.LatestRevision,
 		StatusCheckedAt: environment.StatusCheckedAt,
 		Namespace:       tenant.Slug + "-" + application.Slug + "-" + environment.Name,
 		Env:             env,
 	}
-}
-
-func Deployments(r *web.Request) *web.Response {
-	tenant, application, environment, err := environmentScope(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	if err := auth.Authorize(r, models.ViewTenant(tenant)); err != nil {
-		return web.Fail(err)
-	}
-
-	return inertia.Render("environments/Deployments", inertia.Props{
-		"tenant":      newTenantView(tenant),
-		"application": newApplicationView(application),
-		"environment": newEnvironmentView(tenant, application, environment),
-	})
 }

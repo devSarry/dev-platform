@@ -70,9 +70,39 @@ export interface EnvironmentSummary {
     status: string;
     status_message: string | null;
     url: string | null;
+    latest_revision: string | null;
     status_checked_at: string | null;
     namespace: string;
     scale_to_zero: boolean | null;
+}
+
+export interface Deployment {
+    id: number;
+    status: string;
+    status_message: string | null;
+    image_repository: string;
+    image_digest: string;
+    short_digest: string;
+    source_ref: string | null;
+    commit_sha: string | null;
+    commit_message: string | null;
+    branch: string | null;
+    trigger: string;
+    git_commit: string | null;
+    config_generation: number;
+    settings_changed: boolean;
+    triggered_by_name: string;
+    started_at: string;
+    finished_at: string | null;
+    created_at: string;
+}
+
+export interface DeploymentPagination {
+    page: number;
+    last_page: number;
+    total: number;
+    prev: string;
+    next: string;
 }
 
 export interface EnvironmentDetail extends EnvironmentSummary {

@@ -12,4 +12,6 @@ var All = []db.Migration{
 	{Name: "2026_12_06_000003_create_environments_table", Run: createEnvironmentsTable},
 	{Name: "2026_12_06_000004_create_group_mappings_table", Run: createGroupMappingsTable},
 	{Name: "2026_12_06_000005_create_audit_events_table", Run: createAuditEventsTable},
+	{Name: "2026_12_06_000006_create_deployments_table", Run: createDeploymentsTable},
+	{Name: "2026_12_06_000007_add_latest_revision_to_environments_table", Run: addLatestRevisionToEnvironmentsTable},
 }

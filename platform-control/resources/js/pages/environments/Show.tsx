@@ -12,21 +12,36 @@ import {
     Server,
     Zap,
 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { DeploymentList } from '../../components/DeploymentList';
+import { DeployDialog } from '../../components/DeployDialog';
 import { Avatar, EnvSquare } from '../../components/ui/Avatar';
+import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Dropdown, DropdownAction, DropdownLink } from '../../components/ui/Dropdown';
 import { StatusDot } from '../../components/ui/StatusDot';
 import AppLayout from '../../layouts/AppLayout';
-import type { ApplicationDetail, EnvironmentDetail, Process, Settings, SharedProps, TenantRef } from '../../types';
+import type {
+    ApplicationDetail,
+    Deployment,
+    EnvironmentDetail,
+    Process,
+    Settings,
+    SharedProps,
+    TenantRef,
+} from '../../types';
 
 interface Props {
     tenant: TenantRef;
     application: ApplicationDetail;
     settings: Settings;
     environment: EnvironmentDetail;
-    can: { manage: boolean };
+    deployments: Deployment[];
+    settings_changed: boolean;
+    image_placeholder: string;
+    can: { manage: boolean; deploy: boolean };
 }
 
 const runtimeLabels: Record<string, string> = {
@@ -43,10 +58,44 @@ const triggerLabels: Record<string, string> = {
     manual: 'Manual',
 };
 
-export default function Show({ tenant, application, settings, environment, can }: Props) {
+export default function Show({
+    tenant,
+    application,
+    settings,
+    environment,
+    deployments,
+    settings_changed,
+    image_placeholder,
+    can,
+}: Props) {
     const { platform } = usePage<SharedProps>().props;
+    const [deploying, setDeploying] = useState(false);
     const base = `/tenants/${tenant.slug}/apps/${application.slug}`;
     const envPath = `${base}/envs/${environment.name}`;
+    const polling =
+        environment.status === 'pending' ||
+        environment.status === 'provisioning' ||
+        deployments.some((deployment) => ['pending', 'committing', 'syncing'].includes(deployment.status));
+
+    useEffect(() => {
+        if (!polling) {
+            return;
+        }
+
+        const timer = window.setInterval(() => {
+            router.post(
+                `${envPath}/status`,
+                {},
+                {
+                    preserveScroll: true,
+                    preserveState: true,
+                    onSuccess: () => router.reload({ only: ['environment', 'deployments'] }),
+                },
+            );
+        }, 4000);
+
+        return () => window.clearInterval(timer);
+    }, [polling, envPath]);
     const web = settings.processes.find((process) => process.type === 'web') ?? settings.processes[0];
     const others = settings.processes.filter((process) => process !== web);
     const scaleToZero = environment.scale_to_zero ?? (environment.tier !== 'prod' && environment.tier !== 'staging');
@@ -65,20 +114,20 @@ export default function Show({ tenant, application, settings, environment, can }
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex items-center gap-3">
                         <Avatar letter={application.name} tone="violet" />
-                        <h1 className="text-xl font-medium tracking-[-0.01em]">
-                            <span className="text-zinc-900">{application.name}</span>
-                            <span className="text-zinc-400"> · </span>
-                            <span className="text-zinc-500">{environment.name}</span>
+                        <h1 className="flex items-center gap-2.5 text-xl font-medium tracking-[-0.01em]">
+                            <span>
+                                <span className="text-zinc-900">{application.name}</span>
+                                <span className="text-zinc-400"> · </span>
+                                <span className="text-zinc-500">{environment.name}</span>
+                            </span>
+                            <Badge tone={statusTone(environment.status)} dot>
+                                {statusLabel(environment.status)}
+                            </Badge>
                         </h1>
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <Button
-                            type="button"
-                            disabled
-                            title="Deployments arrive in a later phase"
-                            className="cursor-not-allowed"
-                        >
+                        <Button type="button" disabled={!can.deploy} onClick={() => setDeploying(true)}>
                             <CloudUpload className="size-4" />
                             Deploy
                         </Button>
@@ -110,7 +159,18 @@ export default function Show({ tenant, application, settings, environment, can }
                         <GitBranch className="size-4 shrink-0" />
                         <span className="truncate">{application.repository_url ?? 'No repository'}</span>
                     </span>
+                    {environment.status_message && (
+                        <span className="inline-flex items-center gap-1.5">
+                            <StatusDot status={environment.status} label={environment.status_message} />
+                        </span>
+                    )}
                 </div>
+
+                {settings_changed && (
+                    <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-700">
+                        Settings changed since this deployment. Deploy again to apply them.
+                    </div>
+                )}
             </div>
 
             <div
@@ -139,12 +199,17 @@ export default function Show({ tenant, application, settings, environment, can }
                         <ResourceCard icon={<Globe className="size-4" />} title="Domains">
                             <CardRow icon={<Globe className="size-3.5" />} label="Cloud domain">
                                 {environment.url ? (
-                                    <a
-                                        href={environment.url}
-                                        className="truncate text-[13px] text-blue-600 hover:underline"
-                                    >
-                                        {environment.url}
-                                    </a>
+                                    <span className="flex min-w-0 items-center justify-end gap-1.5">
+                                        <StatusDot status={environment.status === 'ready' ? 'Ready' : 'Pending'} />
+                                        <a
+                                            href={environment.url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="truncate text-[13px] text-blue-600 hover:underline"
+                                        >
+                                            {environment.url}
+                                        </a>
+                                    </span>
                                 ) : (
                                     <StatusDot status="Pending" />
                                 )}
@@ -167,6 +232,11 @@ export default function Show({ tenant, application, settings, environment, can }
                                 <CardRow icon={<Zap className="size-3.5" />} label="Scale to zero">
                                     <StatusDot status={scaleToZero ? 'Enabled' : 'Disabled'} />
                                 </CardRow>
+                                {environment.latest_revision && (
+                                    <CardRow icon={<Boxes className="size-3.5" />} label="Revision">
+                                        <span className="font-mono text-[11px]">{environment.latest_revision}</span>
+                                    </CardRow>
+                                )}
                             </ResourceCard>
                         )}
 
@@ -259,12 +329,26 @@ export default function Show({ tenant, application, settings, environment, can }
             <section className="mt-10">
                 <h2 className="text-[15px] font-medium text-zinc-900">Latest deployments</h2>
                 <div className="mt-3 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
-                    <div className="flex items-center gap-3 px-5 py-4 text-[13px] text-zinc-500">
-                        <span className="size-2 rounded-full bg-zinc-300" />
-                        No deployments yet
-                    </div>
+                    <DeploymentList deployments={deployments} />
                 </div>
+                {deployments.length > 0 && (
+                    <div className="mt-3 text-right">
+                        <Link
+                            href={`${envPath}/deployments`}
+                            className="text-[13px] font-medium text-zinc-500 hover:text-zinc-900"
+                        >
+                            View all deployments →
+                        </Link>
+                    </div>
+                )}
             </section>
+
+            <DeployDialog
+                open={deploying}
+                action={`${envPath}/deployments`}
+                placeholder={image_placeholder}
+                onClose={() => setDeploying(false)}
+            />
 
             <div className="mt-8">
                 <Link href={base} className="text-[13px] font-medium text-zinc-500 hover:text-zinc-900">
@@ -273,6 +357,32 @@ export default function Show({ tenant, application, settings, environment, can }
             </div>
         </AppLayout>
     );
+}
+
+function statusLabel(status: string): string {
+    switch (status) {
+        case 'ready':
+            return 'Ready';
+        case 'failed':
+            return 'Failed';
+        case 'provisioning':
+            return 'Provisioning';
+        default:
+            return 'Pending';
+    }
+}
+
+function statusTone(status: string): 'positive' | 'warning' | 'danger' | 'neutral' {
+    switch (status) {
+        case 'ready':
+            return 'positive';
+        case 'failed':
+            return 'danger';
+        case 'provisioning':
+            return 'warning';
+        default:
+            return 'neutral';
+    }
 }
 
 function GroupPanel({ label, icon, children }: { label: string; icon: ReactNode; children: ReactNode }) {
@@ -313,7 +423,7 @@ function ResourceCard({
 function CardRow({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
     return (
         <div className="flex items-center justify-between gap-3 px-3 py-2">
-            <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-zinc-500">
+            <span className="flex shrink-0 items-center gap-1.5 text-[13px] whitespace-nowrap text-zinc-500">
                 <span className="shrink-0 text-zinc-400">{icon}</span>
                 {label}
             </span>

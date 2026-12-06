@@ -150,17 +150,13 @@ func roleBindingObjects(tenant string, environment Environment, formatter Subjec
 
 func resourceQuota(app, tier string) resourceQuotaManifest {
 	hard := map[string]string{
-		"requests.cpu":    "2",
-		"requests.memory": "4Gi",
-		"limits.memory":   "8Gi",
-		"pods":            "20",
+		"requests.cpu": "2",
+		"pods":         "20",
 	}
 	if tier == "preview" {
 		hard = map[string]string{
-			"requests.cpu":    "1",
-			"requests.memory": "2Gi",
-			"limits.memory":   "4Gi",
-			"pods":            "10",
+			"requests.cpu": "1",
+			"pods":         "10",
 		}
 	}
 

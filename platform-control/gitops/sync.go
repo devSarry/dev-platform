@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"app/actions"
 	"app/models"
 	"app/renderer"
 )
@@ -25,6 +26,12 @@ var headerBytes = []byte(generatedHeader + "\n")
 // SyncTenant renders the tenant's applications and writes them to the tenant's
 // deploy repository. Pending environments move to provisioning after a commit.
 func (g *GitOps) SyncTenant(ctx context.Context, tenantID int64, reason string) (Result, error) {
+	return g.SyncTenantCommit(ctx, tenantID, reason, "")
+}
+
+// SyncTenantCommit syncs a tenant with a caller-supplied commit message, such
+// as the deploy message a manual deployment records.
+func (g *GitOps) SyncTenantCommit(ctx context.Context, tenantID int64, reason, message string) (Result, error) {
 	if !g.config.Enabled {
 		return Result{}, ErrDisabled
 	}
@@ -33,12 +40,12 @@ func (g *GitOps) SyncTenant(ctx context.Context, tenantID int64, reason string) 
 	if err != nil {
 		return Result{}, err
 	}
-	input, err := renderInput(ctx, tenant, g.config.Cluster)
+	input, err := actions.RenderInput(ctx, tenant)
 	if err != nil {
 		return Result{}, err
 	}
 
-	result, err := g.syncTenantRepository(ctx, tenant.Slug, input, reason)
+	result, err := g.syncTenantRepositoryMessage(ctx, tenant.Slug, input, reason, message)
 	if err != nil {
 		return Result{}, err
 	}
@@ -102,7 +109,11 @@ func (g *GitOps) SyncPlatformTenants(ctx context.Context, reason string) (Result
 }
 
 func (g *GitOps) syncTenantRepository(ctx context.Context, slug string, tenant renderer.Tenant, reason string) (Result, error) {
-	files, err := renderer.RenderTenant(tenant, renderer.Options{SubjectFormatter: g.formatter})
+	return g.syncTenantRepositoryMessage(ctx, slug, tenant, reason, "")
+}
+
+func (g *GitOps) syncTenantRepositoryMessage(ctx context.Context, slug string, tenant renderer.Tenant, reason, message string) (Result, error) {
+	files, err := renderer.RenderTenant(tenant, actions.RenderOptions(ctx))
 	if err != nil {
 		return Result{}, err
 	}
@@ -111,7 +122,9 @@ func (g *GitOps) syncTenantRepository(ctx context.Context, slug string, tenant r
 		return Result{}, err
 	}
 
-	message := fmt.Sprintf("platform: sync tenant %s (%s)", slug, reasonOr(reason))
+	if message == "" {
+		message = fmt.Sprintf("platform: sync tenant %s (%s)", slug, reasonOr(reason))
+	}
 
 	return syncRepository(ctx, repository, message, func(workspace Workspace) error {
 		return applyTenant(workspace, tenant, files)
