@@ -3,4 +3,3 @@ kind: Kustomization
 resources:
   - routes.yaml
   - monitors.yaml
-  - tenant-access.yaml

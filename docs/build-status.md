@@ -31,7 +31,7 @@ Each wave-1+ agent works in its own git worktree (`~/.local/share/opencode/workt
 | --- | --- | --- | --- | --- | --- | --- |
 | R1 | `secrets.Store` port (k8s Secrets locally) + env Variables/Secrets UI, secrets-generation rollout | 1 | `ses_db568dd27ffePMnhxC8YqtqvzA` | running | | |
 | R2 | Provisioner ports + local adapters (Postgres, Valkey ACL, fake-gcs, Mailpit) + Config Connector manifest adapters | 1 | `ses_db56870e1ffeYI9fdnHvBH0rEP` | done | tests re-run (live Compose integration incl. isolation + rotation); SQL quoting reviewed; note: Provision re-issues credentials each call — R3 must persist secrets every time | `8d59b58` (merged `7ea1420`) |
-| M1 | Monitoring tab: logs + metrics (PromQL), local Prometheus Operator + Alertmanager via Flux | 1 | `ses_db567f5d0ffeO3txdU2BvgMIA5` | running | | |
+| M1 | Monitoring tab: logs + metrics (PromQL), local Prometheus Operator + Alertmanager via Flux | 1 | `ses_db567f5d0ffeO3txdU2BvgMIA5` | done | screenshots reviewed; sent back once for multi-line log folding + timestamp check; merged with R2 (conflicts resolved), full suite green; orchestrator re-rendered demo envs and removed the agent's hard-coded scrape NetworkPolicies; verified Prometheus scrapes queue-proxy through generated policies. Known limit: requests in the first scrape interval after a cold start are under-counted | `a5a35df` (merged `5fa0ca5`) |
 | R3 | Add resource UI + attach/detach end to end | 2 | — | planned | | |
 | C1 | App cluster settings drawer (compute presets, sleep-after, wake-up, scheduler, processes, cost) | 2 | — | planned | | |
 | A1 | Team-managed alerts + notification channels (Slack, email): PrometheusRule/Alertmanager or Cloud Monitoring | 2 | — | planned | | |
