@@ -92,8 +92,17 @@ type RequestBreakdown struct {
 	Revisions []RevisionRequests `json:"revisions"`
 }
 
+// Summary is the request traffic of one environment over a window.
+type Summary struct {
+	Requests  float64 `json:"requests"`
+	Errors    float64 `json:"errors"`
+	ErrorRate float64 `json:"error_rate"`
+	Points    []Point `json:"points"`
+}
+
 // Metrics reads request, resource and instance metrics for an environment.
 type Metrics interface {
 	Overview(ctx context.Context, query MetricsQuery) (Overview, error)
 	Requests(ctx context.Context, query MetricsQuery) (RequestBreakdown, error)
+	Summaries(ctx context.Context, namespaces []string, start, end time.Time, step time.Duration) (map[string]Summary, error)
 }

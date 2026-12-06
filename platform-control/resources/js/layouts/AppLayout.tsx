@@ -215,9 +215,12 @@ function buildTabs(url: string, tenantBase: string, appBase: string, envBase: st
 
     if (tenantBase && url.startsWith(tenantBase)) {
         return [
-            { label: 'Applications', href: tenantBase },
-            { label: 'Members', href: `${tenantBase}/members` },
-            { label: 'Audit log', href: `${tenantBase}/audit` },
+            { label: 'Overview', href: tenantBase },
+            { label: 'Applications', href: `${tenantBase}/applications` },
+            { label: 'Resources', href: `${tenantBase}/resources` },
+            { label: 'Network', href: `${tenantBase}/network` },
+            { label: 'Usage', href: `${tenantBase}/usage` },
+            { label: 'Settings', href: `${tenantBase}/settings` },
         ];
     }
 

@@ -172,7 +172,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("tenants.show", "tenant", tenant.Slug).
+	return web.RedirectRoute("tenants.applications", "tenant", tenant.Slug).
 		With("status", "Application "+application.Name+" deleted.")
 }
 

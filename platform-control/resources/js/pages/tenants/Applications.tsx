@@ -30,7 +30,7 @@ interface Props {
     can: { manageApplications: boolean };
 }
 
-export default function Show({ tenant, roles, applications, can }: Props) {
+export default function Applications({ tenant, roles, applications, can }: Props) {
     return (
         <AppLayout title={tenant.name}>
             <div className="mb-8 flex flex-wrap items-start justify-between gap-4">

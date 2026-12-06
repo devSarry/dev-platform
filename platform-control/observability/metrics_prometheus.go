@@ -156,6 +156,58 @@ func (p *prometheusMetrics) Requests(ctx context.Context, query MetricsQuery) (R
 	}, nil
 }
 
+func (p *prometheusMetrics) Summaries(ctx context.Context, namespaces []string, start, end time.Time, step time.Duration) (map[string]Summary, error) {
+	namespaces = uniqueNamespaces(namespaces)
+	if len(namespaces) == 0 {
+		return map[string]Summary{}, nil
+	}
+
+	query := normalizeMetricsQuery(MetricsQuery{Start: start, End: end, Step: step})
+	window := promDuration(query.Step)
+	matcher := namespaceMatcher(namespaces)
+
+	requests, err := p.rangeQuery(ctx, query, "sum by (namespace) (increase("+requestCountMetric+"{"+matcher+"}["+window+"]))")
+	if err != nil {
+		return nil, err
+	}
+
+	errors, err := p.rangeQuery(ctx, query, "sum by (namespace) (increase("+requestCountMetric+"{"+matcher+`,http_response_status_code=~"5.."}`+"["+window+"]))")
+	if err != nil {
+		return nil, err
+	}
+
+	summaries := make(map[string]Summary, len(namespaces))
+	add := func(results []promResult, failed bool) {
+		for _, result := range results {
+			namespace := result.Metric["namespace"]
+			if namespace == "" {
+				continue
+			}
+
+			summary := summaries[namespace]
+			points := pointsOf([]promResult{result})
+			if failed {
+				summary.Errors = sumPoints(points)
+			} else {
+				summary.Requests = sumPoints(points)
+				summary.Points = points
+			}
+			summaries[namespace] = summary
+		}
+	}
+	add(requests, false)
+	add(errors, true)
+
+	for namespace, summary := range summaries {
+		if summary.Requests > 0 {
+			summary.ErrorRate = math.Min(100, summary.Errors/summary.Requests*100)
+		}
+		summaries[namespace] = summary
+	}
+
+	return summaries, nil
+}
+
 func (p *prometheusMetrics) totals(ctx context.Context, query MetricsQuery) (Totals, error) {
 	rangeSeconds := int64(query.End.Sub(query.Start) / time.Second)
 	if rangeSeconds < 1 {
@@ -249,6 +301,36 @@ func selector(query MetricsQuery, extra ...string) string {
 	return "{" + strings.Join(matchers, ",") + "}"
 }
 
+// namespaceMatcher matches several namespaces in one grouped query. Prometheus
+// anchors label regexes to the whole value, so each name only needs its regex
+// metacharacters escaped.
+func namespaceMatcher(namespaces []string) string {
+	escaped := make([]string, 0, len(namespaces))
+	for _, namespace := range namespaces {
+		escaped = append(escaped, regexp.QuoteMeta(namespace))
+	}
+
+	return "namespace=~" + strconv.Quote(strings.Join(escaped, "|"))
+}
+
+func uniqueNamespaces(namespaces []string) []string {
+	seen := make(map[string]struct{}, len(namespaces))
+	unique := make([]string, 0, len(namespaces))
+	for _, namespace := range namespaces {
+		if namespace == "" {
+			continue
+		}
+		if _, ok := seen[namespace]; ok {
+			continue
+		}
+		seen[namespace] = struct{}{}
+		unique = append(unique, namespace)
+	}
+	sort.Strings(unique)
+
+	return unique
+}
+
 func instanceQuery(query MetricsQuery) string {
 	matchers := []string{"namespace=" + strconv.Quote(query.Namespace)}
 	if query.Service != "" {
@@ -316,6 +398,15 @@ func sumValues(results []promResult) float64 {
 		if value, ok := parseFloat(result.Value[1]); ok && !math.IsNaN(value) {
 			total += value
 		}
+	}
+
+	return total
+}
+
+func sumPoints(points []Point) float64 {
+	total := 0.0
+	for _, point := range points {
+		total += point.Value
 	}
 
 	return total

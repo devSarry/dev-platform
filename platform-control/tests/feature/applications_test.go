@@ -262,7 +262,7 @@ func TestApplicationsWithEnvironmentsCannotBeDeleted(t *testing.T) {
 
 	client.ActingAs(&alice).
 		Delete("/tenants/payments/apps/empty-app").
-		AssertRedirect("/tenants/payments")
+		AssertRedirect("/tenants/payments/applications")
 	client.AssertModelMissing(&empty)
 
 	client.ActingAs(&alice).
