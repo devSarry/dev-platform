@@ -181,7 +181,7 @@ func TestKnativeAnnotations(t *testing.T) {
 		wantMax    string
 		wantWindow bool
 	}{
-		{name: "preview scales to zero", tier: "preview", wantMin: "0", wantMax: "3", wantWindow: true},
+		{name: "preview scales to zero", tier: "preview", wantMin: "0", wantMax: "2", wantWindow: true},
 		{name: "dev scales to zero", tier: "dev", wantMin: "0", wantMax: "3"},
 		{name: "staging defaults to one", tier: "staging", wantMin: "1", wantMax: "3"},
 		{name: "staging opt in", tier: "staging", scale: &scaleToZero, wantMin: "0", wantMax: "3"},
@@ -191,7 +191,7 @@ func TestKnativeAnnotations(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			web.Scaling.MaxScale = test.maxScale
-			annotations := knativeAnnotations(web, test.tier, test.scale)
+			annotations := knativeAnnotations(web, test.tier, test.scale, ProcessOverride{})
 			if got := annotations["autoscaling.knative.dev/min-scale"]; got != test.wantMin {
 				t.Errorf("min-scale = %q, want %q", got, test.wantMin)
 			}

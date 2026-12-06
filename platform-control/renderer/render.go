@@ -265,38 +265,22 @@ func envFrom(app string) []envFromSource {
 	}
 }
 
-func knativeAnnotations(process Process, tier string, scaleToZero *bool) map[string]string {
-	minimum := 0
-	switch tier {
-	case "preview", "dev":
-		minimum = 0
-	case "staging":
-		minimum = 1
-		if scaleToZero != nil && *scaleToZero {
-			minimum = 0
-		}
-	case "prod":
-		minimum = 1
-	}
-
-	maximum := 3
-	if tier == "prod" {
-		maximum = 10
-	}
-	if process.Scaling.MaxScale > 0 {
-		maximum = process.Scaling.MaxScale
-	}
+func knativeAnnotations(process Process, tier string, environmentScaleToZero *bool, override ProcessOverride) map[string]string {
+	bounds := EffectiveScaling(process, tier, environmentScaleToZero, override)
 
 	annotations := map[string]string{
-		"autoscaling.knative.dev/min-scale": strconv.Itoa(minimum),
-		"autoscaling.knative.dev/max-scale": strconv.Itoa(maximum),
+		"autoscaling.knative.dev/min-scale": strconv.Itoa(bounds.Min),
+		"autoscaling.knative.dev/max-scale": strconv.Itoa(bounds.Max),
 	}
-	if process.Scaling.Target > 0 {
-		annotations["autoscaling.knative.dev/target"] = strconv.Itoa(process.Scaling.Target)
+	if bounds.Target > 0 {
+		annotations["autoscaling.knative.dev/target"] = strconv.Itoa(bounds.Target)
 	}
 	if tier == "preview" {
 		annotations["autoscaling.knative.dev/scale-to-zero-pod-retention-period"] = "0s"
 		annotations["autoscaling.knative.dev/window"] = "30s"
+	}
+	if bounds.SleepAfterMinutes > 0 {
+		annotations["autoscaling.knative.dev/scale-to-zero-pod-retention-period"] = strconv.Itoa(bounds.SleepAfterMinutes) + "m"
 	}
 
 	return annotations

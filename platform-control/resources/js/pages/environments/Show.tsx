@@ -16,6 +16,7 @@ import {
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { ClusterSettingsSheet } from '../../components/ClusterSettingsSheet';
 import { DeploymentList } from '../../components/DeploymentList';
 import { DeployDialog } from '../../components/DeployDialog';
 import { ResourceSheet } from '../../components/ResourceSheet';
@@ -36,10 +37,11 @@ import { StatusDot } from '../../components/ui/StatusDot';
 import AppLayout from '../../layouts/AppLayout';
 import type {
     ApplicationDetail,
+    ClusterProcess,
+    ClusterSettings,
     Deployment,
     EnvironmentDetail,
     EnvironmentResource,
-    Process,
     SecretStatus,
     Settings,
     SharedProps,
@@ -56,7 +58,8 @@ interface Props {
     secret_statuses: SecretStatus[];
     resources: EnvironmentResource[];
     image_placeholder: string;
-    can: { manage: boolean; deploy: boolean; rotate_resources: boolean };
+    cluster: ClusterSettings;
+    can: { manage: boolean; deploy: boolean; rotate_resources: boolean; manage_cluster: boolean };
 }
 
 const runtimeLabels: Record<string, string> = {
@@ -76,18 +79,19 @@ const triggerLabels: Record<string, string> = {
 export default function Show({
     tenant,
     application,
-    settings,
     environment,
     deployments,
     settings_changed,
     secret_statuses,
     resources,
     image_placeholder,
+    cluster,
     can,
 }: Props) {
     const { platform } = usePage<SharedProps>().props;
     const [deploying, setDeploying] = useState(false);
     const [openResource, setOpenResource] = useState<number | null>(null);
+    const [openProcess, setOpenProcess] = useState<string | null>(null);
     const base = `/tenants/${tenant.slug}/apps/${application.slug}`;
     const envPath = `${base}/envs/${environment.name}`;
     const polling =
@@ -98,6 +102,7 @@ export default function Show({
     const attached = new Set(resources.map((resource) => resource.kind));
     const available = RESOURCE_KINDS.map((meta) => meta.kind).filter((kind) => !attached.has(kind));
     const selectedResource = resources.find((resource) => resource.id === openResource) ?? null;
+    const selectedProcess = cluster.processes.find((process) => process.name === openProcess) ?? null;
 
     useEffect(() => {
         if (!polling) {
@@ -134,9 +139,8 @@ export default function Show({
     function addResource(kind: string) {
         router.post(`${envPath}/resources`, { kind }, { preserveScroll: true, preserveState: true });
     }
-    const web = settings.processes.find((process) => process.type === 'web') ?? settings.processes[0];
-    const others = settings.processes.filter((process) => process !== web);
-    const scaleToZero = environment.scale_to_zero ?? (environment.tier !== 'prod' && environment.tier !== 'staging');
+    const web = cluster.processes.find((process) => process.type === 'web') ?? cluster.processes[0];
+    const others = cluster.processes.filter((process) => process !== web);
 
     function remove() {
         if (!window.confirm(`Delete the ${environment.name} environment? This cannot be undone.`)) {
@@ -260,15 +264,22 @@ export default function Show({
 
                     <GroupPanel label={`Cluster · ${environment.cluster}`} icon={<Server className="size-3.5" />}>
                         {web && (
-                            <ResourceCard icon={<Server className="size-4" />} title="App cluster">
+                            <ResourceCard
+                                icon={<Server className="size-4" />}
+                                title="App cluster"
+                                onClick={() => setOpenProcess(web.name)}
+                            >
                                 <CardRow icon={<Boxes className="size-3.5" />} label="Compute">
-                                    {web.cpu || web.memory ? `${web.cpu || '—'} · ${web.memory || '—'}` : '—'}
+                                    {web.compute_label}
                                 </CardRow>
                                 <CardRow icon={<Scale className="size-3.5" />} label="Autoscaling">
-                                    {web.maxScale > 0 ? `${web.minScale}–${web.maxScale}` : 'Disabled'}
+                                    {autoscalingLabel(web)}
                                 </CardRow>
                                 <CardRow icon={<Zap className="size-3.5" />} label="Scale to zero">
-                                    <StatusDot status={scaleToZero ? 'Enabled' : 'Disabled'} />
+                                    <StatusDot
+                                        status={web.scale_to_zero ? 'Enabled' : 'Disabled'}
+                                        label={scaleToZeroLabel(web)}
+                                    />
                                 </CardRow>
                                 {environment.latest_revision && (
                                     <CardRow icon={<Boxes className="size-3.5" />} label="Revision">
@@ -284,12 +295,18 @@ export default function Show({
                                 icon={<Boxes className="size-4" />}
                                 title={process.name}
                                 qualifier={process.type}
+                                onClick={() => setOpenProcess(process.name)}
                             >
-                                <CardRow icon={<Zap className="size-3.5" />} label="Trigger">
-                                    {triggerSummary(process)}
+                                {process.type !== 'worker' && (
+                                    <CardRow icon={<Zap className="size-3.5" />} label="Trigger">
+                                        {triggerSummary(process)}
+                                    </CardRow>
+                                )}
+                                <CardRow icon={<Boxes className="size-3.5" />} label="Compute">
+                                    {process.compute_label}
                                 </CardRow>
                                 <CardRow icon={<Scale className="size-3.5" />} label="Autoscaling">
-                                    {process.maxScale > 0 ? `${process.minScale}–${process.maxScale}` : 'Disabled'}
+                                    {autoscalingLabel(process)}
                                 </CardRow>
                             </ResourceCard>
                         ))}
@@ -427,6 +444,15 @@ export default function Show({
                 onClose={() => setOpenResource(null)}
             />
 
+            <ClusterSettingsSheet
+                process={selectedProcess}
+                cluster={cluster}
+                tier={environment.tier}
+                envPath={envPath}
+                settingsHref={`${base}/settings/edit`}
+                onClose={() => setOpenProcess(null)}
+            />
+
             <div className="mt-8">
                 <Link href={base} className="text-[13px] font-medium text-zinc-500 hover:text-zinc-900">
                     ← Back to environments
@@ -532,7 +558,23 @@ function CardRow({ icon, label, children }: { icon: ReactNode; label: string; ch
     );
 }
 
-function triggerSummary(process: Process): string {
+function autoscalingLabel(process: ClusterProcess): string {
+    if (process.max > 0 && process.min === process.max) {
+        return 'Disabled';
+    }
+
+    return `${process.min}–${process.max}`;
+}
+
+function scaleToZeroLabel(process: ClusterProcess): string {
+    if (!process.scale_to_zero) {
+        return 'Disabled';
+    }
+
+    return process.sleep_after_minutes > 0 ? `Enabled · sleeps after ${process.sleep_after_minutes}m` : 'Enabled';
+}
+
+function triggerSummary(process: ClusterProcess): string {
     switch (process.trigger_kind) {
         case 'cron':
             return process.trigger_value || 'Cron';

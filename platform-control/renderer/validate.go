@@ -185,6 +185,32 @@ func (e Environment) Validate() error {
 		}
 	}
 
+	for _, name := range sortedKeys(e.Overrides) {
+		if err := validateDNSLabel("process name", name); err != nil {
+			return fmt.Errorf("environment %q: %w", e.Name, err)
+		}
+		if err := e.Overrides[name].validate(name); err != nil {
+			return fmt.Errorf("environment %q: %w", e.Name, err)
+		}
+	}
+
+	return nil
+}
+
+func (o ProcessOverride) validate(name string) error {
+	if o.MinScale < 0 || o.MaxScale < 0 || o.Target < 0 {
+		return fmt.Errorf("process %q: scaling overrides must not be negative", name)
+	}
+	if o.MaxScale > 0 && o.MinScale > o.MaxScale {
+		return fmt.Errorf("process %q: minScale %d exceeds maxScale %d", name, o.MinScale, o.MaxScale)
+	}
+	if o.SleepAfterMinutes < 0 || o.SleepAfterMinutes > 1440 {
+		return fmt.Errorf("process %q: sleepAfterMinutes %d is out of range", name, o.SleepAfterMinutes)
+	}
+	if o.WakeUpIntervalMinutes < 0 || o.WakeUpIntervalMinutes > 1440 {
+		return fmt.Errorf("process %q: wakeUpIntervalMinutes %d is out of range", name, o.WakeUpIntervalMinutes)
+	}
+
 	return nil
 }
 

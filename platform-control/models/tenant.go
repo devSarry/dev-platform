@@ -124,6 +124,12 @@ func (u *User) CanManageSecrets(t Tenant, e Environment) bool {
 	return u.HasRole(t, RoleOwner) || u.HasRole(t, RoleDeveloper)
 }
 
+// CanManageClusterSettings follows the same rule as secrets: owners and
+// developers outside prod, owners and prod-deployers in prod.
+func (u *User) CanManageClusterSettings(t Tenant, e Environment) bool {
+	return u.CanManageSecrets(t, e)
+}
+
 func (u *User) IsPlatformAdmin() bool {
 	return u.HasGroup(PlatformAdminGroup)
 }
@@ -179,6 +185,12 @@ func EditApplicationSettings(t Tenant) auth.Ability[User] {
 func ManageEnvironmentSecrets(t Tenant, e Environment) auth.Ability[User] {
 	return func(_ context.Context, u *User) error {
 		return auth.Allow(u.CanManageSecrets(t, e))
+	}
+}
+
+func ManageClusterSettings(t Tenant, e Environment) auth.Ability[User] {
+	return func(_ context.Context, u *User) error {
+		return auth.Allow(u.CanManageClusterSettings(t, e))
 	}
 }
 

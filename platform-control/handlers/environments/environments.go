@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/events"
+	"app/handlers/clustersettings"
 	deploymentdata "app/handlers/deployments"
 	"app/handlers/envresources"
 	"app/models"
@@ -160,10 +161,16 @@ func Show(r *web.Request) *web.Response {
 		"secret_statuses":   secretStatuses,
 		"resources":         envresources.Views(resources),
 		"image_placeholder": deploymentdata.Placeholder(application, services.From(r).Platform),
+		"cluster": clustersettings.ViewFor(
+			application, environment,
+			services.From(r).Platform,
+			models.CurrentUser(r).CanManageClusterSettings(tenant, environment),
+		),
 		"can": map[string]bool{
 			"manage":           models.CurrentUser(r).CanManageEnvironments(tenant),
 			"deploy":           models.CurrentUser(r).CanDeployTo(tenant, environment),
 			"rotate_resources": models.CurrentUser(r).CanManageSecrets(tenant, environment),
+			"manage_cluster":   models.CurrentUser(r).CanManageClusterSettings(tenant, environment),
 		},
 	})
 }

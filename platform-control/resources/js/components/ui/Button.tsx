@@ -2,7 +2,7 @@ import { forwardRef, type ButtonHTMLAttributes } from 'react';
 
 import { cx } from './cx';
 
-export type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger';
+export type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger' | 'dark';
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'auto';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -17,6 +17,7 @@ const variants: Record<ButtonVariant, string> = {
         'border border-zinc-300 bg-white text-zinc-900 shadow-sm hover:border-zinc-400 hover:bg-zinc-50 active:bg-zinc-50',
     ghost: 'text-body hover:bg-shade-3 hover:text-ink active:bg-shade-4',
     danger: 'bg-danger text-white shadow-field hover:bg-danger/90 active:bg-danger',
+    dark: 'bg-zinc-900 text-white shadow-sm hover:bg-zinc-800 active:bg-zinc-800',
 };
 
 const sizes: Record<ButtonSize, string> = {

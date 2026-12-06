@@ -55,6 +55,24 @@ type Scaling struct {
 	Target   int `json:"target,omitempty"`
 }
 
+// ProcessOverride replaces one app process's compute and scaling in a single
+// environment. Zero values keep the app process or tier default.
+type ProcessOverride struct {
+	Compute               string `json:"compute,omitempty"`
+	MinScale              int    `json:"minScale,omitempty"`
+	MaxScale              int    `json:"maxScale,omitempty"`
+	Target                int    `json:"target,omitempty"`
+	ScaleToZero           *bool  `json:"scaleToZero,omitempty"`
+	SleepAfterMinutes     int    `json:"sleepAfterMinutes,omitempty"`
+	WakeUpIntervalMinutes int    `json:"wakeUpIntervalMinutes,omitempty"`
+}
+
+// ClusterSettings is the per-environment cluster configuration document.
+type ClusterSettings struct {
+	Processes map[string]ProcessOverride `json:"processes,omitempty"`
+	Scheduler *bool                      `json:"scheduler,omitempty"`
+}
+
 // Trigger describes what starts a handler or job.
 type Trigger struct {
 	Cron               string `json:"cron,omitempty"`
@@ -74,6 +92,11 @@ type Environment struct {
 	Image       *Image            `json:"image,omitempty"`
 	Groups      GroupSubjects     `json:"groups,omitempty"`
 	ScaleToZero *bool             `json:"scaleToZero,omitempty"`
+	// Overrides replace an app process's compute and scaling in this
+	// environment only.
+	Overrides map[string]ProcessOverride `json:"overrides,omitempty"`
+	// Scheduler is false when the environment omits the app's cron triggers.
+	Scheduler *bool `json:"scheduler,omitempty"`
 	// ResourceEnv is the non-secret connection settings of every ready
 	// resource attached to the environment.
 	ResourceEnv map[string]string `json:"resourceEnv,omitempty"`
@@ -148,6 +171,9 @@ type Options struct {
 	SubjectFormatter SubjectFormatter
 	// CommandTimeoutSeconds caps a command Job's runtime. Zero uses 15 minutes.
 	CommandTimeoutSeconds int
+	// ComputePresets names the compute sizes an environment may select. Nil
+	// uses the defaults from DefaultComputePresets.
+	ComputePresets map[string]ComputePreset
 }
 
 // LocalSubjects renders group subjects for a cluster using local identities.

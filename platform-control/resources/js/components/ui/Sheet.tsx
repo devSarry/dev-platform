@@ -7,11 +7,12 @@ interface SheetProps {
     onClose: () => void;
     title: ReactNode;
     description?: ReactNode;
+    tabs?: ReactNode;
     children: ReactNode;
     footer?: ReactNode;
 }
 
-export function Sheet({ open, onClose, title, description, children, footer }: SheetProps) {
+export function Sheet({ open, onClose, title, description, tabs, children, footer }: SheetProps) {
     useEffect(() => {
         if (!open) {
             return;
@@ -54,6 +55,8 @@ export function Sheet({ open, onClose, title, description, children, footer }: S
                         <X className="size-4" />
                     </button>
                 </div>
+
+                {tabs && <div className="border-b border-zinc-200 px-6">{tabs}</div>}
 
                 <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
 

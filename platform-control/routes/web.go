@@ -11,6 +11,7 @@ import (
 	"app/handlers/alertrules"
 	"app/handlers/applications"
 	"app/handlers/appsettings"
+	"app/handlers/clustersettings"
 	"app/handlers/dashboard"
 	"app/handlers/deployments"
 	"app/handlers/envcommands"
@@ -81,6 +82,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Delete("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/secrets/{secret}", envsecrets.Destroy)
 		route.Post("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/resources", envresources.Store)
 		route.Put("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/resources/{resource}", envresources.Update)
+		route.Put("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/cluster", clustersettings.Update)
+		route.Post("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/cluster/processes", clustersettings.StoreProcess)
 		route.Delete("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/resources/{resource}", envresources.Destroy)
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/deployments", environments.SettingsDeployments)
 		route.Get("/tenants/{tenant:slug}/apps/{app:slug}/envs/{env:name}/settings/network", environments.SettingsNetwork)

@@ -112,8 +112,10 @@ type pingSourceManifest struct {
 }
 
 type pingSourceSpec struct {
-	Schedule string      `yaml:"schedule"`
-	Sink     destination `yaml:"sink"`
+	Schedule    string      `yaml:"schedule"`
+	ContentType string      `yaml:"contentType,omitempty"`
+	Data        string      `yaml:"data,omitempty"`
+	Sink        destination `yaml:"sink"`
 }
 
 type triggerManifest struct {
