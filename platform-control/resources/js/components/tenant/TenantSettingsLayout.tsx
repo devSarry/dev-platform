@@ -4,10 +4,12 @@ import type { ReactNode } from 'react';
 import { cx } from '../ui/cx';
 import type { TenantRef } from '../../types';
 
-type Section = 'general' | 'members' | 'audit';
+type Section = 'general' | 'notifications' | 'alerts' | 'members' | 'audit';
 
 const sections: { key: Section; label: string; path: string }[] = [
     { key: 'general', label: 'General', path: '' },
+    { key: 'notifications', label: 'Notifications', path: '/notifications' },
+    { key: 'alerts', label: 'Alerts', path: '/alerts' },
     { key: 'members', label: 'Members', path: '/members' },
     { key: 'audit', label: 'Audit log', path: '/audit' },
 ];

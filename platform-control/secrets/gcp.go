@@ -20,3 +20,7 @@ func (gcpStore) Delete(context.Context, string, ...string) error {
 func (gcpStore) Names(context.Context, string) (map[string]time.Time, error) {
 	return nil, ErrNotImplemented
 }
+
+func (gcpStore) Value(context.Context, string, string) (string, bool, error) {
+	return "", false, ErrNotImplemented
+}

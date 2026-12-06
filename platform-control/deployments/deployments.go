@@ -6,12 +6,14 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"app/cluster"
 	"app/models"
+	"app/notify"
 	"app/services"
 )
 
@@ -86,6 +88,10 @@ func failDeployment(ctx context.Context, deployment models.Deployment, cause err
 		"finished_at":    date.Now(ctx),
 	}); err != nil {
 		return err
+	}
+
+	if environment, application, err := deploymentScope(ctx, deployment); err == nil {
+		notifyDeployment(ctx, environment, application, deployment, false, message)
 	}
 
 	return nil
@@ -191,10 +197,56 @@ func CollectEnvironmentStatus(ctx context.Context, environmentID int64) error {
 			if err := updateDeployment(ctx, deployment, values); err != nil {
 				return err
 			}
+
+			notifyDeployment(ctx, environment, application, *deployment, live, reason)
 		}
 	}
 
 	return nil
+}
+
+func notifyDeployment(ctx context.Context, environment models.Environment, application models.Application, deployment models.Deployment, live bool, reason string) {
+	if application.Tenant == nil {
+		return
+	}
+
+	label := application.Slug + " · " + environment.Name
+	digest := deployment.ImageDigest
+	if len(digest) > 19 {
+		digest = digest[:19] + "…"
+	}
+
+	title := label + ": deployment failed"
+	body := label + ": deployment " + digest + " failed"
+	if reason != "" {
+		body += " — " + reason
+	}
+	if live {
+		title = label + ": deployment live"
+		body = label + ": deployment " + digest + " is live"
+	}
+
+	url := strings.TrimRight(config.From(ctx).App.URL, "/") +
+		"/tenants/" + application.Tenant.Slug + "/apps/" + application.Slug + "/envs/" + environment.Name
+
+	_ = notify.Dispatch(ctx, services.From(ctx).Notify, application.TenantID, notify.Event{
+		Category:         notify.CategoryDeployment,
+		DeploymentFailed: !live,
+		Message: notify.Message{
+			Title:    title,
+			Body:     body,
+			URL:      url,
+			Severity: severityFor(live),
+		},
+	})
+}
+
+func severityFor(live bool) string {
+	if live {
+		return "success"
+	}
+
+	return "critical"
 }
 
 func deploymentScope(ctx context.Context, deployment models.Deployment) (models.Environment, models.Application, error) {

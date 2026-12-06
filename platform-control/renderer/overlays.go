@@ -1,6 +1,7 @@
 package renderer
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -63,7 +64,18 @@ func renderEnvironment(files Files, tenant string, settings AppSettings, environ
 		return err
 	}
 
-	infra, err := infraOverlay(namespace)
+	extraNames := make([]string, 0, len(environment.InfraExtras))
+	for _, extra := range environment.InfraExtras {
+		if err := validateExtraName(extra.Name); err != nil {
+			return err
+		}
+		if err := files.add(infraDirectory+"/"+extra.Name, extra.Content); err != nil {
+			return err
+		}
+		extraNames = append(extraNames, extra.Name)
+	}
+
+	infra, err := infraOverlay(namespace, extraNames)
 	if err != nil {
 		return err
 	}
@@ -96,13 +108,23 @@ func renderEnvironment(files Files, tenant string, settings AppSettings, environ
 	return nil
 }
 
-func infraOverlay(namespace string) ([]byte, error) {
+func infraOverlay(namespace string, extras []string) ([]byte, error) {
+	resources := append([]string{"namespace.yaml", "rbac.yaml", "policy.yaml", "config.yaml"}, extras...)
+
 	return document(kustomizationFile{
 		APIVersion: "kustomize.config.k8s.io/v1beta1",
 		Kind:       "Kustomization",
 		Namespace:  namespace,
-		Resources:  []string{"namespace.yaml", "rbac.yaml", "policy.yaml", "config.yaml"},
+		Resources:  resources,
 	})
+}
+
+func validateExtraName(name string) error {
+	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
+		return fmt.Errorf("renderer: invalid infra extra file name %q", name)
+	}
+
+	return nil
 }
 
 func roleBindingObjects(tenant string, environment Environment, formatter SubjectFormatter) []any {

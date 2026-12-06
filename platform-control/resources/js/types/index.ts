@@ -225,3 +225,62 @@ export interface RangeOption {
     value: string;
     label: string;
 }
+
+export interface ActiveAlert {
+    severity: string;
+    title: string;
+    description: string;
+    since: string;
+}
+
+export interface AlertRuleSummary {
+    id: number;
+    name: string;
+    condition: string;
+    severity: string;
+    enabled: boolean;
+    muted_until: string | null;
+}
+
+export interface NotificationCategories {
+    deployments: 'all' | 'failures' | 'off';
+    alerts: boolean;
+    environment_changes: boolean;
+    resource_changes: boolean;
+}
+
+export interface NotificationChannelView {
+    id: number;
+    kind: 'slack' | 'email';
+    name: string;
+    target: string;
+    is_default: boolean;
+    categories: NotificationCategories;
+    created_at: string;
+}
+
+export interface AlertRuleView extends AlertRuleSummary {
+    key: string;
+    expr: string | null;
+    threshold: number;
+    for_duration: string;
+    custom: boolean;
+    channel_ids: number[];
+    channel_names: string[];
+}
+
+export interface AlertGroup {
+    application: { slug: string; name: string };
+    environment: { name: string; tier: string };
+    rules: AlertRuleView[];
+    channel_ids: number[];
+    channel_names: string[];
+    can_edit: boolean;
+    prod: boolean;
+}
+
+export interface ChannelOption {
+    id: number;
+    name: string;
+    kind: string;
+}

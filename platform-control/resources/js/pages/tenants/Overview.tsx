@@ -56,13 +56,14 @@ interface Props {
     roles: string[];
     environments: OverviewEnvironment[];
     alerts: Alert[];
+    alerts_error?: string;
     metrics_error: string;
     can: { manageApplications: boolean };
 }
 
 type Sort = 'latest' | 'environments';
 
-export default function Overview({ tenant, environments, alerts, metrics_error, can }: Props) {
+export default function Overview({ tenant, environments, alerts, alerts_error = '', metrics_error, can }: Props) {
     const [search, setSearch] = useState('');
     const [sort, setSort] = useState<Sort>('latest');
 
@@ -303,6 +304,12 @@ export default function Overview({ tenant, environments, alerts, metrics_error, 
                                 </li>
                             ))}
                         </ul>
+                    )}
+
+                    {alerts_error !== '' && (
+                        <p className="mt-3 text-[12px] text-zinc-400" title={alerts_error}>
+                            Active alerts are unavailable right now.
+                        </p>
                     )}
                 </section>
 

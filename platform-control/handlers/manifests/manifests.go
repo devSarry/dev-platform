@@ -35,7 +35,7 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	input, err := actions.RenderInput(r, tenant)
+	input, err := actions.RenderInput(r, tenant, services.From(r).Alerts)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -108,7 +108,7 @@ func ShowEnvironment(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	input, err := actions.RenderInput(r, tenant)
+	input, err := actions.RenderInput(r, tenant, services.From(r).Alerts)
 	if err != nil {
 		return web.Fail(err)
 	}

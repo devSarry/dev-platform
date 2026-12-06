@@ -82,8 +82,27 @@ func (f *Fake) Names(ctx context.Context, key string) (map[string]time.Time, err
 	return names, nil
 }
 
-// Value reads a stored value. Tests use it to assert what Put wrote.
-func (f *Fake) Value(key, name string) (string, bool) {
+// Value reads a stored value for adapters and assertions. Handlers never call
+// it.
+func (f *Fake) Value(ctx context.Context, key, name string) (string, bool, error) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
+	if f.Err != nil {
+		return "", false, f.Err
+	}
+
+	entry, ok := f.entries[key][name]
+	if !ok {
+		return "", false, nil
+	}
+
+	return entry.value, true, nil
+}
+
+// SeedValue reads a stored value without an error. Tests use it to assert what
+// Put wrote.
+func (f *Fake) SeedValue(key, name string) (string, bool) {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
 

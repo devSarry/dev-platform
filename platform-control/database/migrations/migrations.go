@@ -16,4 +16,7 @@ var All = []db.Migration{
 	{Name: "2026_12_06_000007_add_latest_revision_to_environments_table", Run: addLatestRevisionToEnvironmentsTable},
 	{Name: "2026_12_06_000008_create_secret_versions_table", Run: createSecretVersionsTable},
 	{Name: "2026_12_06_000009_add_secrets_generation_to_environments_table", Run: addSecretsGenerationToEnvironmentsTable},
+	{Name: "2026_12_06_000011_create_notification_channels_table", Run: createNotificationChannelsTable},
+	{Name: "2026_12_06_000012_create_alert_rules_table", Run: createAlertRulesTable},
+	{Name: "2026_12_06_000013_create_alert_routes_table", Run: createAlertRoutesTable},
 }

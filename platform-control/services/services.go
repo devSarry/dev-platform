@@ -6,10 +6,12 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
+	"app/alerts"
 	"app/cluster"
 	"app/gitops"
 	"app/identity"
 	"app/images"
+	"app/notify"
 	"app/observability"
 	"app/provisioning"
 	"app/secrets"
@@ -23,6 +25,8 @@ type Services struct {
 	Status       cluster.StatusReader
 	Logs         observability.Logs
 	Metrics      observability.Metrics
+	Alerts       alerts.Backend
+	Notify       notify.Channel
 	Secrets      secrets.Store
 	Platform     platform.Settings
 	Provisioners provisioning.Set
@@ -53,7 +57,12 @@ func New(env *config.Env, app *laravel.App) Services {
 		panic(err)
 	}
 
-	git, err := gitops.New(gitops.ConfigFromEnv(env), settings)
+	alertBackend, err := alerts.New(alerts.ConfigFromEnv(env))
+	if err != nil {
+		panic(err)
+	}
+
+	git, err := gitops.New(gitops.ConfigFromEnv(env), settings, alertBackend)
 	if err != nil {
 		panic(err)
 	}
@@ -82,6 +91,8 @@ func New(env *config.Env, app *laravel.App) Services {
 		Status:       cluster.New(clusterConfig),
 		Logs:         logs,
 		Metrics:      metrics,
+		Alerts:       alertBackend,
+		Notify:       notify.New(notify.ConfigFromEnv(env), secretStore),
 		Secrets:      secretStore,
 		Platform:     settings,
 		Provisioners: provisioners,

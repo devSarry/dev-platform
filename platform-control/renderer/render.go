@@ -91,6 +91,12 @@ func RenderTenant(tenant Tenant, opts Options) (Files, error) {
 		}
 	}
 
+	for _, path := range tenant.ExtraFiles.Paths() {
+		if err := files.add(path, tenant.ExtraFiles[path]); err != nil {
+			return nil, err
+		}
+	}
+
 	return files, nil
 }
 

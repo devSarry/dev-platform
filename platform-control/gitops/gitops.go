@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 
+	"app/alerts"
 	"app/support/platform"
 )
 
@@ -19,22 +20,29 @@ type GitOps struct {
 	config   Config
 	host     Host
 	settings platform.Settings
+	alerts   alerts.Backend
 }
 
 // New builds the GitOps service from cfg, selecting the host adapter.
-func New(cfg Config, settings platform.Settings) (*GitOps, error) {
+func New(cfg Config, settings platform.Settings, backend alerts.Backend) (*GitOps, error) {
 	host, err := NewHost(cfg)
 	if err != nil {
 		return nil, err
 	}
 
-	return NewWithHost(cfg, host, settings), nil
+	return NewWithHost(cfg, host, settings, backend), nil
 }
 
 // NewWithHost builds the GitOps service with an explicit host, such as
-// FakeHost in tests.
-func NewWithHost(cfg Config, host Host, settings platform.Settings) *GitOps {
-	return &GitOps{config: cfg, host: host, settings: settings}
+// FakeHost in tests. The alert backend is optional; tests that only exercise
+// the workload manifests leave it nil.
+func NewWithHost(cfg Config, host Host, settings platform.Settings, backends ...alerts.Backend) *GitOps {
+	var backend alerts.Backend
+	if len(backends) > 0 {
+		backend = backends[0]
+	}
+
+	return &GitOps{config: cfg, host: host, settings: settings, alerts: backend}
 }
 
 // Enabled reports whether GitOps is turned on.
